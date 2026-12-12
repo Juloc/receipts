@@ -1,23 +1,22 @@
 # receipts (Belege): state
 
-**Paused on 2026-12-12** (owner's decision, relayed by the JulOS chief: Finanzen and its family wait while JulOS, the main apps, To-Do and Calendar come first). Pick up only when the owner or the JulOS chief says go on.
+**Working again since 2026-12-12** (milestone 1a and the measurement). Heavy jobs of Finanzen and Belege share one lock: `flock /home/juloc/projects/finance-wt/.heavy.lock devq nice -n 10 <command>`.
 
 ## Done
 
-- Scope agreed with the owner: [SCOPE.md](SCOPE.md). Decisions 1 to 15: [DECISIONS.md](DECISIONS.md).
-- Stock-taking of FullWorth: [INVENTORY.md](INVENTORY.md) and [inventory/](inventory/). Research: [research/](research/).
-- Architecture draft 2, after an Opus review: [ARCHITECTURE.md](ARCHITECTURE.md).
-- Agreed with Finanzen (19.2, 19.3a: `person=` filter, shared-account bookings), Gehalt (Gehalt builds the Paperless reader, Belege the text-recognition module), paper (answers P1 to P5 and P7 in the shared notes) and base (all 8 requests on its list; tag `v2.0.0-dev.69` announced).
+- Scope agreed with the owner: [SCOPE.md](SCOPE.md). Decisions: [DECISIONS.md](DECISIONS.md). Stock-taking: [INVENTORY.md](INVENTORY.md). Research: [research/](research/).
+- Architecture draft 2: [ARCHITECTURE.md](ARCHITECTURE.md), with the AI read tool `receipts_list` (section 6a, built after 1a) and base requests 1 to 9.
+- Pages chosen by the owner (Belege A, Beleg A): [PAGES.md](PAGES.md).
+- Repository `Juloc/receipts` (private), branches `main` and `dev` (the generated app), base synced to `2.0.0-dev.71`.
 
-## Where it stopped
+## Where it stands
 
-- **Milestone 0** ([plans/m0-measure.md](plans/m0-measure.md)): the probe code is written in `probe/` (not built to the end, not run). It waited in devq when the pause came. No receipt was fetched; the data folder `~/.local/share/receipts-probe/data` is empty. The probe image is removed; no container is left.
-- The owner's Paperless token is in `~/.config/receipts-probe/paperless.env` (mode 600, written by him). It stays for the restart; delete it if the probe is dropped.
-- No repository yet (`Juloc/receipts` is created in milestone 1, from base `v2.0.0-dev.69` or later).
+- **Milestone 1a** ([plans/m1a-app-and-receipts.md](plans/m1a-app-and-receipts.md)) is written on branch `m1a` (pushed, not merged). The build is green; the first check found three faults, fixed in 608454a; the second check is pending. Not yet looked at in the browser.
+- **Milestone 0** ([plans/m0-measure.md](plans/m0-measure.md)): 30 receipts fetched and read by OCR into `~/.local/share/receipts-probe/data` (outside the repository, mode 700). The rough parse and `results.json` were changed after that read and have not been run; the report is missing.
+- The owner's Paperless token is in `~/.config/receipts-probe/paperless.env` (mode 600). Delete it when the probe is done.
 
-## Next, when it goes on
+## Next
 
-1. Look up base's newest tag and the state of Finanzen, Gehalt and paper again (C-17).
-2. Restart milestone 0 with a Sonnet build agent from the plan (varied set of about 30 receipts, a third poor; count umlauts and turned pages), through devq.
-3. Check the numbers, write `research/m0-measure.md`, go or no-go for RapidOcrNet.
-4. Plan milestone 1 exactly, then build.
+1. The check green, then the pages at 375 and 1440 px, light and dark; merge `m1a` into `dev`.
+2. Milestone 0: rebuild the probe image, read again, report; write `research/m0-measure.md`; go or no-go for RapidOcrNet. Remove the image `receipts-probe:m0` afterwards.
+3. Build `receipts_list`; plan 1b (photos and files) and 1c (sharing).
