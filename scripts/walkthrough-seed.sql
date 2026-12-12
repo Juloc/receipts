@@ -1,5 +1,28 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
 -- Made-up data only (SEC-06). Every list and table is walked with rows in it, one title long enough to wrap on a phone, and notes on some.
+-- Receipts for the walkthrough: the first person has a dozen across this month, in every state, one long shop name that wraps on a phone, lines of every kind, a difference that waits, and one receipt of another person shared with them.
+-- Made-up shops and amounts only (SEC-06).
+insert into receipts (id, user_id, state, source, shop_text, day, time, sort_day, currency, total, payment, reasons, accepted_difference, created_at, updated_at)
+select ('00000000-0000-7000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, u.id,
+       (array['to_check', 'confirmed', 'confirmed', 'to_check', 'reading', 'failed'])[1 + n % 6], 'manual',
+       case when n % 6 in (4, 5) then null else (array['Fresh Market South', 'Bakery Corn', 'Garden Centre Green', 'Drinks Market North', 'A shop with a name so long that it has to wrap on a phone before it reaches the amount'])[1 + n % 5] end,
+       case when n % 6 in (4, 5) then null else current_date - (n % 9) end, case when n % 3 = 0 then time '17:42' end, current_date - (n % 9), 'EUR',
+       case when n % 6 in (4, 5) then null else (n * 3.15)::numeric(12,2) end, case when n % 2 = 0 then 'card' else 'cash' end, '{}', null, now(), now()
+from generate_series(1, 12) as n, (select id from users order by created_at limit 1) as u;
+insert into receipt_lines (id, receipt_id, user_id, position, kind, name, quantity, unit_price, amount, origin)
+select gen_random_uuid(), r.id, r.user_id, p.pos, p.kind, p.name, p.qty, p.unit, p.amount, 'person'
+from receipts r, (values
+  (0, 'item', 'Whole milk 1 l', 2::numeric, 1.09::numeric, 2.18::numeric),
+  (1, 'item', 'Apples', 1.2::numeric, 2.49::numeric, 2.99::numeric),
+  (2, 'discount', 'Coffee offer', 1::numeric, null::numeric, -0.50::numeric),
+  (3, 'deposit', 'Bottle deposit', 1::numeric, 0.25::numeric, 0.25::numeric),
+  (4, 'deposit_return', 'Bottles returned', 3::numeric, 0.25::numeric, -0.75::numeric)) as p(pos, kind, name, qty, unit, amount)
+where r.state in ('to_check', 'confirmed');
+insert into receipts (id, user_id, state, source, shop_text, day, sort_day, currency, total, reasons, created_at, updated_at)
+values ('00000000-0000-7000-8000-000000000199', '00000000-0000-7000-8000-0000000000a1', 'to_check', 'manual', 'Shared hardware store', current_date, current_date, 'EUR', 12.50, '{}', now(), now());
+insert into receipt_shares (receipt_id, person_id, can_write)
+select '00000000-0000-7000-8000-000000000199', id, false from users order by created_at limit 1;
+
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'ines', '', '', true, array['member'], 'active'),

@@ -51,3 +51,9 @@
 /files?view=grid
 /files?sort=name
 /files?view=grid&sort=size
+# the receipts (slice 1a): making one, the editor in both tabs, and the question before deleting
+/r/new
+/r/{{select id from receipts order by id limit 1}}
+/r/{{select id from receipts order by id limit 1}}?tab=bon
+/r/{{select id from receipts order by id limit 1}}/delete
+/?s=to_check
