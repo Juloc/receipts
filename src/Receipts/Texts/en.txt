@@ -1,3 +1,10 @@
 # The texts of Belege (the receipts app). Same keys as de.txt (I18N-01).
 nav.receipts = Receipts
 hint.saved = Saved.
+
+err.receipt.changed = The receipt was changed in the meantime. The page shows the new state; please check again.
+err.receipt.no_difference = There is no difference to accept.
+err.receipt.difference_open = The difference is not accepted yet.
+err.receipt.not_ready = The receipt cannot be confirmed yet: something is missing (see the sums).
+aitool.read_receipts.title = Read receipts
+aitool.read_receipt.title = Read one receipt

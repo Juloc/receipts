@@ -1,3 +1,10 @@
 # Die Texte von Belege. Dieselben Schlüssel wie in en.txt (I18N-01).
 nav.receipts = Belege
 hint.saved = Gespeichert.
+
+err.receipt.changed = Der Beleg wurde inzwischen geändert. Die Seite zeigt den neuen Stand; bitte noch einmal prüfen.
+err.receipt.no_difference = Es gibt keine Differenz zu akzeptieren.
+err.receipt.difference_open = Die Differenz ist noch nicht akzeptiert.
+err.receipt.not_ready = Der Beleg kann noch nicht bestätigt werden: Es fehlt etwas (siehe Summen).
+aitool.read_receipts.title = Belege lesen
+aitool.read_receipt.title = Einen Beleg lesen

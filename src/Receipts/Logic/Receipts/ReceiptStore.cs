@@ -1,0 +1,50 @@
+using Base.Data;
+using Npgsql;
+
+namespace Receipts.Receipts;
+
+/// <summary>The row of a receipt that a write holds locked: who owns it and what the sums need.</summary>
+internal sealed record LockedReceipt(Guid Owner, int Version, string State, decimal? Total, string Currency, decimal? Subtotal, decimal? Rounding, bool HasShop, bool HasDay, decimal? Accepted, byte[]? Fingerprint);
+
+/// <summary>
+/// What more than one service does with a receipt in a write: find it for the caller, lock it, read its lines, weigh it. It takes a transaction and never opens one (SVC-01). Every statement
+/// names the owner (DATA-03): the receipt is found through <c>visible_receipts</c> for the caller, and its rows are then read and written with the owner's id, so a row can never hang under another person.
+/// </summary>
+internal static class ReceiptStore
+{
+    /// <summary>The owner of a receipt the caller may change: their own, or one shared with them with the right to write. Null: no such receipt for them (it may exist for somebody else).</summary>
+    public static async ValueTask<Guid?> WritableOwnerAsync(SqlTx tx, Guid receipt, Guid caller, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("""
+            select r.user_id from visible_receipts($2) r
+            where r.id = $1 and (r.user_id = $2 or exists (select 1 from receipt_shares sh where sh.receipt_id = r.id and sh.person_id = $2 and sh.can_write))
+            """, static r => r.GetGuid(0), ct, receipt, caller);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    /// <summary>Finds and locks (<c>for update</c>) a receipt the caller may change. Two writes of one receipt run one after the other.</summary>
+    public static async ValueTask<LockedReceipt?> LockAsync(SqlTx tx, Guid receipt, Guid caller, CancellationToken ct)
+    {
+        if (await WritableOwnerAsync(tx, receipt, caller, ct) is not { } owner) return null;
+        var rows = await tx.QueryAsync("""
+            select version, state, total, currency, subtotal, rounding, (coalesce(shop_text, '') <> '' or shop_id is not null), day is not null, accepted_difference, fingerprint
+            from receipts where id = $1 and user_id = $2 for update
+            """,
+            r => new LockedReceipt(owner, r.GetInt32(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetDecimal(2), r.GetString(3).Trim(), r.IsDBNull(4) ? null : r.GetDecimal(4), r.IsDBNull(5) ? null : r.GetDecimal(5),
+                r.GetBoolean(6), r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetFieldValue<byte[]>(9)), ct, receipt, owner);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    /// <summary>The money of the lines of a receipt, in order.</summary>
+    public static async ValueTask<List<SumLine>> LinesAsync(SqlTx tx, Guid receipt, Guid owner, CancellationToken ct) =>
+        await tx.QueryAsync("select kind, quantity, amount from receipt_lines where receipt_id = $1 and user_id = $2 order by position",
+            static r => new SumLine(r.GetString(0), r.GetDecimal(1), r.GetDecimal(2)), ct, receipt, owner);
+
+    /// <summary>The sums and the fingerprint of a locked receipt as it stands in the database.</summary>
+    public static (SumsResult Sums, byte[] Fingerprint) Weigh(LockedReceipt r, IReadOnlyList<SumLine> lines) =>
+        (Sums.Of(lines, r.Total, r.Subtotal, r.Rounding, r.HasShop, r.HasDay), Fingerprint.Of(r.Total, r.Currency, lines));
+
+    /// <summary>True while an accepted difference still counts: it is the difference there is, and the money has not changed since (R4).</summary>
+    public static bool Accepted(LockedReceipt r, SumsResult sums, byte[] fingerprint) =>
+        r.Accepted is { } a && sums.Difference is { } d && a == d && r.Fingerprint is { } f && f.AsSpan().SequenceEqual(fingerprint);
+}
