@@ -77,7 +77,7 @@ public partial class ReceiptPagesTests
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(version, "2,18", "2,18"))).StatusCode);
 
         var stale = await Post(kit, a, "/r/" + id, Form(version, "9,99", "9,99"));
-        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);          // the page again, with the notice
         Assert.Contains("inzwischen", await stale.Content.ReadAsStringAsync());
         await using var cmd = kit.Data.CreateCommand("select total from receipts where id = $1");
         cmd.Parameters.Add(new NpgsqlParameter { Value = id });

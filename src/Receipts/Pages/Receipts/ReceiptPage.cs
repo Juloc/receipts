@@ -56,21 +56,24 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         if (form.GetAll("shop").Count > 0)
         {
             var saved = await c.Run(save, new SaveReceiptInput(id, version, Field(form, "shop"), Field(form, "day"), Field(form, "time"), Field(form, "kind"), Field(form, "payment"), Field(form, "currency"), Field(form, "total"), ReadLines(form)));
-            if (!saved.Ok) return PageResult.From(saved.Error!);
+            if (!saved.Ok) return Answer(saved.Error!);
             version = saved.Value;
         }
         switch (Field(form, "act"))
         {
             case "accept":
                 var accepted = await c.Run(accept, new ReceiptAt(id, version));
-                return accepted.Ok ? PageResult.Redirect("/r/" + id.ToString("D"), "hint.difference_accepted") : PageResult.From(accepted.Error!);
+                return accepted.Ok ? PageResult.Redirect("/r/" + id.ToString("D"), "hint.difference_accepted") : Answer(accepted.Error!);
             case "confirm":
                 var confirmed = await c.Run(confirm, new ReceiptAt(id, version));
-                return confirmed.Ok ? PageResult.Redirect("/r/" + id.ToString("D"), "hint.confirmed") : PageResult.From(confirmed.Error!);
+                return confirmed.Ok ? PageResult.Redirect("/r/" + id.ToString("D"), "hint.confirmed") : Answer(confirmed.Error!);
             default:
                 return PageResult.Redirect("/r/" + id.ToString("D"), "hint.saved");
         }
     }
+
+    /// <summary>A wrong field shows the form again with it named (FORM-02); an error of the whole receipt ("changed in the meantime", "the sums differ") shows the page again with the notice at the top and what was typed kept, never a bare error page.</summary>
+    private static PageResult Answer(Error e) => e.Fields is { Count: > 0 } ? PageResult.From(e) : PageResult.Again(e);
 
     // ---- the page ----
 

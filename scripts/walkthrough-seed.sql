@@ -18,11 +18,6 @@ from receipts r, (values
   (3, 'deposit', 'Bottle deposit', 1::numeric, 0.25::numeric, 0.25::numeric),
   (4, 'deposit_return', 'Bottles returned', 3::numeric, 0.25::numeric, -0.75::numeric)) as p(pos, kind, name, qty, unit, amount)
 where r.state in ('to_check', 'confirmed');
-insert into receipts (id, user_id, state, source, shop_text, day, sort_day, currency, total, reasons, created_at, updated_at)
-values ('00000000-0000-7000-8000-000000000199', '00000000-0000-7000-8000-0000000000a1', 'to_check', 'manual', 'Shared hardware store', current_date, current_date, 'EUR', 12.50, '{}', now(), now());
-insert into receipt_shares (receipt_id, person_id, can_write)
-select '00000000-0000-7000-8000-000000000199', id, false from users order by created_at limit 1;
-
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'ines', '', '', true, array['member'], 'active'),
@@ -87,3 +82,7 @@ from generate_series(1, 4) as n, (select id from users order by created_at limit
 insert into file_links (id, file_id, user_id, token_hash, created_at, expires_at, max_downloads, downloads)
 select '00000000-0000-7000-8000-0000000000f9'::uuid, '00000000-0000-7000-8000-0000000000f1'::uuid, u.id, sha256(convert_to('seed-link-not-a-token', 'UTF8')), now() - interval '1 day', now() + interval '6 days', 5, 2
 from (select id from users order by created_at limit 1) as u;
+insert into receipts (id, user_id, state, source, shop_text, day, sort_day, currency, total, reasons, created_at, updated_at)
+values ('00000000-0000-7000-8000-000000000199', '00000000-0000-7000-8000-0000000000a1', 'to_check', 'manual', 'Shared hardware store', current_date, current_date, 'EUR', 12.50, '{}', now(), now());
+insert into receipt_shares (receipt_id, person_id, can_write)
+select '00000000-0000-7000-8000-000000000199', id, false from users order by created_at limit 1;
