@@ -10,9 +10,9 @@ create table shop_signs (               -- how a shop is recognised in a header;
   id uuid primary key, shop_id uuid not null references shops on delete cascade,
   user_id uuid references users on delete cascade,    -- null: built-in
   kind text not null check (kind in ('name','vat')),  -- never an address or phone: a header of an invoice can be the buyer's own
-  value_norm text not null, source_receipt uuid,      -- the receipt it was learned from; deleted with it (below)
-  unique (coalesce(user_id,'00000000-0000-0000-0000-000000000000'), kind, value_norm)
+  value_norm text not null, source_receipt uuid       -- the receipt it was learned from; deleted with it (below)
 );
+create unique index shop_signs_once on shop_signs (coalesce(user_id,'00000000-0000-0000-0000-000000000000'), kind, value_norm);
 create table receipts (
   id uuid primary key, user_id uuid not null references users on delete cascade,
   state text not null check (state in ('reading','to_check','confirmed','failed')),
