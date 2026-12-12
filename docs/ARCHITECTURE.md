@@ -36,9 +36,9 @@ create table shop_signs (               -- how a shop is recognised in a header;
   id uuid primary key, shop_id uuid not null references shops on delete cascade,
   user_id uuid references users on delete cascade,    -- null: built-in
   kind text not null check (kind in ('name','vat')),  -- never an address or phone: a header of an invoice can be the buyer's own
-  value_norm text not null, source_receipt uuid,      -- the receipt it was learned from; deleted with it (below)
-  unique (coalesce(user_id,'00000000-0000-0000-0000-000000000000'), kind, value_norm)
+  value_norm text not null, source_receipt uuid       -- the receipt it was learned from; deleted with it (below)
 );
+create unique index shop_signs_once on shop_signs (coalesce(user_id,'00000000-0000-0000-0000-000000000000'), kind, value_norm);
 create table receipts (
   id uuid primary key, user_id uuid not null references users on delete cascade,
   state text not null check (state in ('reading','to_check','confirmed','failed')),
@@ -271,6 +271,15 @@ All pages use base's parts (list as explorer, side panel, save bar, file drop). 
 
 **Not in 1.0:** pantry, Gehalt, calendar and todo, paper. Each is a capability agreed with that app's chief later.
 
+## 6a. The AI's read tool `receipts_list` (owner's vision, 2026-12-12; `ai` docs/VISION.md)
+
+The AI app looks for a person's buying patterns (what, when, where, how much) and never changes anything. Belege offers one **read tool** through base's tool door (GUIDE "The tool door"):
+- `receipts_list(from, to)` (dates, at most 366 days) returns rows `{day, time, shop, total, currency, items: [{name, quantity, unit, amount, category}]}`, only the **person's own confirmed receipts** (never a share, never a reason, file, booking or another person), newest first, at most 500 rows per call with a cursor.
+- **Off until the person turns it on** in Belege's settings ("Die KI darf meine Belege lesen"); off by default, one switch per person; while off the tool answers `tool_off` and the AI app says so.
+- **Answers marked "not kept"** so the AI app does not store them in a chat; base has no such mark yet (request 9 below); until then the tool's description says it.
+- Danger `None`, `[Tool]`; its own test that B's receipts and shared receipts never appear.
+- Built right after slice 1a (it needs only confirmed receipts with lines).
+
 ## 7. Paperless
 
 The **address** is an installation setting, set by an administrator and checked like base's other connections: https, or http only to an address that resolves inside the own network; never loopback, link-local or a metadata address; judged on the **resolved** address, pinned for the connection; **no redirects**. Every URL is built from the stored address plus a fixed path; a `next` link or any address in an answer is never followed as given (only its page number is read). Each **person** stores their own token (sealed with base's `SecretBox`, never shown again) and query.
@@ -297,6 +306,8 @@ A worker runs per person every `every_minutes`: documents matching the query wit
 7. **A server-side save of a file for a person** (`Files.SaveAsync(person, stream, name, ownerKey)` doing all of FILE-01 and FILE-02: sniff, quota, hash, the observer), for Paperless downloads. *Until then:* a marked stopgap that calls base's pieces in the same order as the upload door.
 
 **Base's answer (its chief, 2026-12-11):** all requests are on its list. A tag `v2.0.0-dev.69` comes once its current batch is green; until then `new-app.sh --head`. `capture` on the file drop is in that batch; the share target later. Text recognition is built here as an **optional module** (an app turns it on; no package in apps that do not), marked "hand over to base"; base takes it after the owner confirms the CODE-02 change for base. The AI with images, the capability door, the job queue, `Files.SaveAsync` and the shared-rows exception come in later base batches; stopgaps here until then. The AI gateway now lives in the `ai` app.
+
+9. **A "not kept" mark on a tool's answer, and a per-person switch that turns an app's read tools on** (the AI vision: Finanzen and Belege both need it). *Until then:* Belege's own switch in its settings and the words in the tool's description.
 
 **From JulOS:** the AI gateway taking images for an API-key provider. *Until then:* `ai_image` absent.
 
