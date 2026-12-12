@@ -1,15 +1,5 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
 -- Made-up data only (SEC-06). Every list and table is walked with rows in it, one title long enough to wrap on a phone, and notes on some.
-insert into sk_items (id, user_id, title, note, done, created_at, due)
-select ('00000000-0000-7000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, u.id,
-       (array['Water the plants', 'Call the plumber about the kitchen tap', 'Renew the library card', 'Book the train to the coast',
-              'A long title that has to wrap on a phone because it says rather more than a title usually does'])[1 + n % 5],
-       case when n % 3 = 0 then 'A note with a few words, so the detail page has something to show.' else '' end,
-       n % 4 = 0, now() - make_interval(hours => n * 90),
-       -- two thirds are due, spread over this month, so the timeline is walked with days that hold one, several and no entry
-       case when n % 3 <> 0 then date_trunc('month', current_date)::date + (n * 2 % 27) end
-from generate_series(1, 14) as n, (select id from users order by created_at limit 1) as u;
-
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'ines', '', '', true, array['member'], 'active'),
@@ -37,23 +27,20 @@ from (values
 ) as t(n, id, person_id, name, read_only, ends, used, revoked)
 cross join (select id from users order by created_at limit 1) as u;
 
--- What an AI may do without asking, and what it did (1.3, TOOL-03): the first person freed one tool and set another to "do it and tell me"; the history holds five calls of the tool door (a read, a freed write, a write that was done and told and can be undone,
+-- What an AI may do without asking, and what it did (1.3, TOOL-03): the history holds five calls of the tool door (a read, a freed write, a write that was done and told and can be undone,
 -- one that was undone, and a delete that had to ask). Made-up names and ids; the ids name no entry.
-insert into freed_tools (user_id, tool, mode, freed_at)
-select u.id, t.tool, t.mode, now() - interval '2 days' from (select id from users order by created_at limit 1) u,
-  (values ('create_item', 'free'), ('set_item_done', 'do_and_tell')) as t(tool, mode);
 insert into account_audit (at, user_name, event, detail, ip)
 select now() - t.ago, u.name, t.event, t.detail, '192.0.2.10'
 from (select name from users order by created_at limit 1) u,
 (values
-  (interval '5 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=read_items result=ok'),
-  (interval '4 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=create_item result=ok mode=freed id=00000000-0000-7000-8000-0000000000f1'),
-  (interval '3 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=set_item_done result=ok mode=do_and_tell id=00000000-0000-7000-8000-0000000000f2'),
-  (interval '2 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=set_item_done result=ok mode=do_and_tell id=00000000-0000-7000-8000-0000000000f3'),
-  (interval '90 minutes', 'tool.undo', 'of=0 tool=set_item_done'),
-  (interval '1 hour', 'tool.call', 'via=token client=Claude_on_the_laptop tool=delete_item result=approval_needed')
+  (interval '5 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=read_receipts result=ok'),
+  (interval '4 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=create_receipt result=ok mode=freed id=00000000-0000-7000-8000-0000000000f1'),
+  (interval '3 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=save_receipt result=ok mode=do_and_tell id=00000000-0000-7000-8000-0000000000f2'),
+  (interval '2 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=save_receipt result=ok mode=do_and_tell id=00000000-0000-7000-8000-0000000000f3'),
+  (interval '90 minutes', 'tool.undo', 'of=0 tool=save_receipt'),
+  (interval '1 hour', 'tool.call', 'via=token client=Claude_on_the_laptop tool=delete_receipt result=approval_needed')
 ) as t(ago, event, detail);
-update account_audit set detail = 'of=' || (select id from account_audit where event = 'tool.call' and detail like '%0000000000f3%') || ' tool=set_item_done' where event = 'tool.undo' and detail = 'of=0 tool=set_item_done';
+update account_audit set detail = 'of=' || (select id from account_audit where event = 'tool.call' and detail like '%0000000000f3%') || ' tool=save_receipt' where event = 'tool.undo' and detail = 'of=0 tool=save_receipt';
 
 -- Notifications of the first person (SHELL-05, decision 399): three apps, one read, a warning and a danger one, a link and one without, one long body, so the page, the centre and the sheet are walked with a list in it. Made-up text.
 insert into notifications (user_id, app, kind, title, body, link, level, created_at, read_at)

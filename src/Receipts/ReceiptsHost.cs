@@ -22,27 +22,21 @@ public static class ReceiptsHost
     public static BaseAppOptions Options => new(AppIdValue, "Belege", typeof(ReceiptsHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("A small list of things to remember.", "Eine kleine Liste von Dingen, die man nicht vergessen will."),
-        Icon = "bookmark",
-        // the file part (decision 407): a person keeps files, attaches them to an entry and shares one by link; the page /files is in the menu
+        Description = new Localized("Your receipts in one place: read, checked, and sorted by day.", "Deine Belege an einem Ort: gelesen, geprüft und nach Tagen sortiert."),
+        Icon = "inbox",
+        // the file part (decision 407): the photos and files of a receipt come in slice 1b; the bytes and the delete path (R9) are the base's
         Files = new FilesOptions(),
-        // the one setting of the list: the person's own filter, which is also the default of the "open only" choice
-        Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
-        // the menu: the list, and the settings at the foot (and in the person menu)
+        // the menu: the receipts, and the settings at the foot (and in the person menu)
         Places =
         [
-            new("/overview", "nav.overview", "activity", "items.read"),
-            new("/", "nav.items", "list", "items.read"),
-            new("/timeline", "nav.timeline", "calendar", "items.read"),
-            new("/ask", "nav.ask", "spark", "items.read"),
-            new(FilePaths.List, "nav.files", "folder", Permissions.Session),
+            new("/", "nav.receipts", "inbox", "receipts.read"),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write"]),
-            new("viewer", new Localized("Viewer", "Leser"), ["items.read"]),
+            new("member", new Localized("Member", "Mitglied"), ["receipts.read", "receipts.write"]),
+            new("viewer", new Localized("Viewer", "Leser"), ["receipts.read"]),
         ],
     };
 
@@ -71,17 +65,6 @@ public static class ReceiptsHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        // the live channel as an app uses it: a stream of "the list changed" for the person who asks, and a write that publishes it (the notification after a committed write, in this process)
-        app.MapLiveStream("/api/live/items", "items.read", caller => "items:" + caller.UserId);
-        var live = app.Services.GetRequiredService<LiveHub>();
-        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
-        {
-            if (done.UserId is { } user && done.Service.Namespace == typeof(ReceiptsHost).Namespace + ".Items" && done.Service.Name is "CreateItem" or "UpdateItem" or "DeleteItem" or "SetItemDone" or "DeleteItems" or "ApiCreateItem")
-            {
-                live.Publish("items:" + user, "changed");
-                live.PublishRegion("items:" + user, "counts");
-            }
-        });
         return app;
     }
 
