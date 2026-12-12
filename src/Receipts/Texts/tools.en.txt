@@ -1,14 +1,3 @@
 # What a model reads about the tools of this app (TOOL-01). English only, written for a model: what the tool does and when to use it.
 # One line per tool, the key is the name of the tool (the class name in snake case); "tool.argument = text" describes one argument.
 # A tool without a line here stops the start, and so does a line for a tool or an argument that does not exist.
-
-
-read_receipts = Lists the receipts the person may see (their own and those shared with them), newest day first, one month and one page at a time. Use it to find a receipt; pass the search text to look for a word of the shop or of a line.
-read_receipts.month = The month as yyyy-MM. Leave it out for this month.
-read_receipts.state = all, to_check, reading or failed. all when left out.
-read_receipts.search = A word of the shop or of a line name. Leave it out to list everything.
-read_receipts.after = The "next" value of the previous page, to get the page after it. Leave it out for the first page.
-read_receipts.limit = How many receipts at most, 1 to 50. 50 when left out.
-
-read_receipt = Reads one receipt by its id: head, lines in order, the sums with the reasons it waits, whether the person may change it, and its version.
-read_receipt.id = The id of the receipt, as read_receipts returns it.

@@ -7,7 +7,7 @@ namespace Receipts.Receipts;
 /// One receipt the person may see (their own or shared with them), with its lines, its sums and reasons, whether they may write and the version a save must name. Head and lines are ONE trip. Another person's receipt is "not found" (DATA-03): the read
 /// goes through <c>visible_receipts</c> for the caller, and the lines are read with the owner's id found by the same function.
 /// </summary>
-[Tool]
+[NoTool("the AI reads receipts only through receipts_list (ARCHITECTURE 6a): own confirmed receipts, off until the person turns it on")]
 public sealed class ReadReceipt : Service<Guid, ReceiptView>
 {
     public override ServiceInfo Info => new(Op.Read, "receipts.read");
