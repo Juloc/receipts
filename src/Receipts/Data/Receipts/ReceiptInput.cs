@@ -66,7 +66,7 @@ internal static partial class ReceiptInput
             decimal? unit = null;
             if (!string.IsNullOrWhiteSpace(l.UnitPrice))
             {
-                if (Amounts.ParseSmall(l.UnitPrice, 4) is { } u) unit = u;
+                if (Amounts.ParseSmall(l.UnitPrice, 4, 8) is { } u) unit = u;
                 else v.Fail(p + "unit", Validator.NotValid);
             }
             decimal amount = 0;

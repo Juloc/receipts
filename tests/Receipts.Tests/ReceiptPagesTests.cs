@@ -123,6 +123,18 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
+    public async Task A_unit_price_of_nine_whole_digits_is_a_field_error_not_a_server_error()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var form = Form(await VersionOf(kit, a, id), "2,00", "2,00");
+        form["l0_unit"] = "123456789";
+        var answer = await Post(kit, a, "/r/" + id, form);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.StatusCode);
+    }
+
+    [Fact]
     public async Task Another_person_never_sees_changes_or_deletes_a_receipt()
     {
         var (kit, a, b) = await StartAsync();

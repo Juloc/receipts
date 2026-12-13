@@ -25,17 +25,17 @@ public static class Amounts
     }
 
     /// <summary>
-    /// A quantity or a unit price: one decimal mark with up to <paramref name="decimals"/> digits after it and no thousands marks (a weight of 1,234 kg is one and a quarter kilogram, not 1234). Null when it is not one.
+    /// A quantity or a unit price: one decimal mark with up to <paramref name="decimals"/> digits after it, at most <paramref name="maxWhole"/> whole digits (what the column holds: 9 for <c>numeric(12,3)</c>, 8 for <c>numeric(12,4)</c>) and no thousands marks (a weight of 1,234 kg is one and a quarter kilogram, not 1234). Null when it is not one.
     /// </summary>
-    public static decimal? ParseSmall(string? text, int decimals)
+    public static decimal? ParseSmall(string? text, int decimals, int maxWhole = 9)
     {
         if (!Split(text, out var negative, out var body)) return null;
         var markAt = LastMark(body);
         var whole = markAt >= 0 ? body[..markAt] : body;
         var fraction = markAt >= 0 ? body[(markAt + 1)..] : "";
         if (markAt >= 0 && (fraction.Length is 0 || fraction.Length > decimals || whole.Contains(',') || whole.Contains('.'))) return null;
-        if (whole.Length is 0 or > 9 || !whole.All(char.IsAsciiDigit) || !fraction.All(char.IsAsciiDigit)) return null;
-        return Build(whole, fraction, negative, 999_999_999m);
+        if (whole.Length is 0 || whole.Length > maxWhole || !whole.All(char.IsAsciiDigit) || !fraction.All(char.IsAsciiDigit)) return null;
+        return Build(whole, fraction, negative, decimal.Parse(new string('9', maxWhole), CultureInfo.InvariantCulture));
     }
 
     private static bool Split(string? text, out bool negative, out string body)

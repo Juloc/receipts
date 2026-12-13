@@ -34,6 +34,14 @@ public class ReceiptLogicTests
         Assert.Null(Amounts.ParseSmall("1.234.567", 3));
     }
 
+    [Fact]
+    public void A_unit_price_over_what_numeric_12_4_holds_is_no_price()
+    {
+        Assert.Equal(99999999.9999m, Amounts.ParseSmall("99999999,9999", 4, 8));
+        Assert.Null(Amounts.ParseSmall("100000000", 4, 8));
+        Assert.Equal(100000000m, Amounts.ParseSmall("100000000", 3));     // a quantity may have nine whole digits
+    }
+
     private static SumLine Line(decimal amount, string kind = "item") => new(kind, 1m, amount);
 
     [Fact]
