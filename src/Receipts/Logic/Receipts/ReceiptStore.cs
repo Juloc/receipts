@@ -45,8 +45,11 @@ internal static class ReceiptStore
         (Sums.Of(lines, r.Total, r.Subtotal, r.Rounding, r.HasShop, r.HasDay), Fingerprint.Of(r.Total, r.Currency, lines));
 
     /// <summary>True while an accepted difference still counts: it is the difference there is, and the money has not changed since (R4).</summary>
-    public static bool Accepted(LockedReceipt r, SumsResult sums, byte[] fingerprint) =>
-        r.Accepted is { } a && sums.Difference is { } d && a == d && r.Fingerprint is { } f && f.AsSpan().SequenceEqual(fingerprint);
+    public static bool Accepted(LockedReceipt r, SumsResult sums, byte[] fingerprint) => Accepted(r.Accepted, r.Fingerprint, sums, fingerprint);
+
+    /// <summary>The same rule for a receipt that is only read: what was stored (<paramref name="accepted"/>, <paramref name="stored"/>) against the sums and the fingerprint as they are now.</summary>
+    public static bool Accepted(decimal? accepted, byte[]? stored, SumsResult sums, byte[] fingerprint) =>
+        accepted is { } a && sums.Difference is { } d && a == d && stored is { } f && f.AsSpan().SequenceEqual(fingerprint);
 
     /// <summary>
     /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show. The caller has locked the row and checked the sums. Returns the new version.

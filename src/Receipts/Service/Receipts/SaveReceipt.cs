@@ -13,11 +13,10 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
 {
     public override ServiceInfo Info => new(Op.Write, "receipts.write");
 
-    protected override Error? Validate(SaveReceiptInput input) => ReceiptInput.Clean(input).Check.Error;
-
     protected override async ValueTask<Result<int>> Run(Call<SaveReceiptInput> c)
     {
-        var clean = ReceiptInput.Clean(c.In).Value!;
+        var (clean, check) = ReceiptInput.Clean(c.In);       // once: the wrong fields come back as the error of the save (FORM-02)
+        if (clean is null) return check.Error!;
         if (await ReceiptStore.LockAsync(c.Tx, c.In.Id, c.UserId, c.Ct) is not { } row) return Error.NotFound();
         if (row.Version != c.In.Version) return Error.Conflict("receipt.changed", "The receipt was changed in the meantime.");
 
