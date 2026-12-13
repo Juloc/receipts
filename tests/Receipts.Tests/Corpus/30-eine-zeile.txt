@@ -4,6 +4,10 @@
 # rung: text
 # lines: 1
 # reasons: too_few_lines
+# shop: markt
+# day: 2026-12-13
+# paid: 1.19
+# items: item:1.19
 Muster-Markt GmbH
 Beispielweg 12
 12345 Beispielstadt

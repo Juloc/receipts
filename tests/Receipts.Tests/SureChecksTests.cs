@@ -61,8 +61,8 @@ public class SureChecksTests
     [Fact] public void A_possible_duplicate() => Assert.Equal([Check.MaybeDuplicate], SureChecks.Reasons(Sure(), Text with { DuplicateOf = Guid.NewGuid() }));
 
     [Fact] public void Reasons_come_in_the_order_of_the_table() =>
-        Assert.Equal([Check.SumMismatch, Check.NoCrossCheck, Check.TooFewLines, Check.Unclassified, Check.ShopUnknown, Check.DayOutOfRange, Check.LowConfidence, Check.DigitRepaired, Check.MaybeDuplicate],
-            SureChecks.Reasons(new ParsedReceipt(null, null, null, null, null, null, null, null, null, [], [], [1], true, 0.1f), Text with { Rung = Rungs.Ocr, DuplicateOf = Guid.NewGuid() }));
+        Assert.Equal([Check.SumMismatch, Check.TotalTwice, Check.NoCrossCheck, Check.TooFewLines, Check.Unclassified, Check.ShopUnknown, Check.DayOutOfRange, Check.LowConfidence, Check.DigitRepaired, Check.MaybeDuplicate],
+            SureChecks.Reasons(new ParsedReceipt(null, null, null, null, null, null, null, null, null, [], [], [1], true, 0.1f, true), Text with { Rung = Rungs.Ocr, DuplicateOf = Guid.NewGuid() }));
 
     [Fact] public void Only_the_text_rung_or_a_shop_with_a_profile_confirms_itself()
     {
@@ -70,5 +70,45 @@ public class SureChecksTests
         Assert.False(SureChecks.MayAutoConfirm([], Text with { Rung = Rungs.PaperlessText }));
         Assert.True(SureChecks.MayAutoConfirm([], Text with { Rung = Rungs.Ocr, ShopHasProfile = true }));
         Assert.False(SureChecks.MayAutoConfirm([Check.ShopUnknown], Text));
+    }
+
+    // R1: decision 8, the AI never confirms, with or without a profile
+    [Theory]
+    [InlineData(Rungs.AiText, false)]
+    [InlineData(Rungs.AiText, true)]
+    [InlineData(Rungs.AiImage, false)]
+    [InlineData(Rungs.AiImage, true)]
+    public void An_ai_rung_never_confirms_itself(string rung, bool profile) =>
+        Assert.False(SureChecks.MayAutoConfirm([], Text with { Rung = rung, ShopHasProfile = profile }));
+
+    // R7
+    [Fact] public void Two_totals_are_a_reason_of_their_own() => Assert.Equal([Check.TotalTwice], SureChecks.Reasons(Sure() with { TotalTwice = true }, Text));
+
+    // R14: the subtotal is the sum of the items, with the discounts, with the deposits too, or of all lines
+    private static ParsedReceipt WithDiscountAndDeposit(decimal? subtotal) => Sure() with
+    {
+        Lines = [Item(4.99m), new ParsedLine("discount", "RABATT", null, null, null, -1.00m, null, [2]), new ParsedLine("deposit", "PFAND", null, null, null, 0.25m, null, [3]), Item(1.00m)],
+        Total = 5.24m, Paid = 5.24m, Subtotal = subtotal, Vat = [],
+    };
+
+    [Theory]
+    [InlineData(5.99, true)]   // items only
+    [InlineData(4.99, true)]   // items less the discount, before the deposit
+    [InlineData(5.24, true)]   // all lines
+    [InlineData(5.00, false)]
+    public void A_subtotal_may_stand_before_or_after_the_discounts_and_the_deposits(double subtotal, bool agrees) =>
+        Assert.Equal(agrees, !SureChecks.Reasons(WithDiscountAndDeposit((decimal)subtotal), Text).Contains(Check.SumMismatch));
+
+    // R16: the check and the sums of the receipt are one reconciliation
+    [Theory]
+    [InlineData(3.68, 0.00)]
+    [InlineData(3.70, 0.02)]
+    [InlineData(3.70, 0.00)]
+    [InlineData(3.65, -0.03)]
+    public void The_check_agrees_with_the_sums_of_the_receipt(double total, double rounding)
+    {
+        var p = Sure() with { Total = (decimal)total, Rounding = (decimal)rounding, Vat = [], Paid = (decimal)total };
+        var sums = Receipts.Sums.Of(p.Lines.Select(l => new Receipts.SumLine(l.Kind, 1m, l.Amount)).ToList(), p.Total, null, p.Rounding);
+        Assert.Equal(!sums.Reasons.Contains(Receipts.Reason.SumDiffers), !SureChecks.Reasons(p, Text).Contains(Check.SumMismatch));
     }
 }
