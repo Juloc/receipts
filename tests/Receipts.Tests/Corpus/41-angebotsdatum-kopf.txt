@@ -1,0 +1,22 @@
+# an offer date above the items is not the day of the receipt
+# total: 3.68
+# upload: 2026-12-13
+# rung: text
+# lines: 2
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+Angebote gueltig ab 01.12.2026
+----------------------------------------
+MILCH 1,5%                      1,19 B
+BROT KORN                       2,49 B
+----------------------------------------
+SUMME                   EUR     3,68
+Gegeben Karte                   3,68
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     3,44   0,24     3,68
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

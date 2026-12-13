@@ -1,0 +1,22 @@
+# two total lines with different amounts: one of them is misread
+# total: 3.68
+# upload: 2026-12-13
+# rung: text
+# lines: 2
+# reasons: total_twice
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+MILCH 1,5%                      1,19 B
+BROT KORN                       2,49 B
+----------------------------------------
+SUMME                   EUR     3,68
+ZU ZAHLEN               EUR     4,68
+Gegeben Karte                   4,68
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     3,44   0,24     3,68
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

@@ -1,0 +1,21 @@
+# a deposit slip is a deposit return; Einweg and Mehrweg alone are items
+# total: 12.73
+# upload: 2026-12-13
+# rung: text
+# lines: 4
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+BROT KORN                       2,49 B
+EINWEGGRILL                    12,99 B
+PFAND 0,25                      0,25 A
+PFANDBON                       -3,00
+----------------------------------------
+SUMME                   EUR    12,73
+Gegeben Karte                  12,73
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

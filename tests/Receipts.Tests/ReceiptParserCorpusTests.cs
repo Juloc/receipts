@@ -58,5 +58,100 @@ public class ReceiptParserCorpusTests
     public void Cash_paid_is_what_was_given_less_the_change() =>
         Assert.Equal(13.35m, CorpusReceipt.Load("12-zwischensumme-rundung").Parse().Paid);
 
+    private const string Head = "Muster-Markt GmbH\nBeispielweg 12\n12345 Beispielstadt\nUID Nr.: DE000000001\n----------------------------------------\n";
+    private const string Foot = "Steuer %   Netto  Steuer  Brutto\nB  7,0%     3,44   0,24     3,68\n13.12.2026 14:32\nBeleg-Nr. 10234\n";
+
+    private static ParsedReceipt Read(string text, float confidence = 1f) => ReceiptParser.Parse(ReadLines.FromText(text, confidence), CorpusReceipt.Signs);
+
+    private static ParsedReceipt ReadWithConfidence(params (string Text, float Confidence)[] lines) =>
+        ReceiptParser.Parse(lines.Select((l, i) => new ReadLine(l.Text, 0, i * 14f, 100, i * 14f + 10, l.Confidence, 1)).ToList(), CorpusReceipt.Signs);
+
+    // R2: every number that enters the sum counts for the lowest confidence, not only price lines
+    [Fact]
+    public void A_shaky_quantity_line_subtotal_or_rounding_lowers_the_confidence()
+    {
+        var qty = ReadWithConfidence(("Muster-Markt GmbH", 1), ("BANANEN", 1), ("0,734 kg x 2,49 EUR/kg  1,83", 0.5f), ("MILCH 1,19 B", 1), ("SUMME 3,02", 1));
+        Assert.Equal(0.5f, qty.MinPriceConfidence);
+        var sub = ReadWithConfidence(("Muster-Markt GmbH", 1), ("MILCH 1,19 B", 1), ("BROT 2,49 B", 1), ("Zwischensumme 3,68", 0.6f), ("SUMME 3,68", 1));
+        Assert.Equal(0.6f, sub.MinPriceConfidence);
+        var rnd = ReadWithConfidence(("Muster-Markt GmbH", 1), ("MILCH 1,19 B", 1), ("BROT 2,49 B", 1), ("SUMME 3,70", 1), ("Rundung 0,02", 0.7f));
+        Assert.Equal(0.7f, rnd.MinPriceConfidence);
+    }
+
+    // R3: a shop name is found as whole words within one line
+    [Theory]
+    [InlineData("Grimaldi Bar", false)]
+    [InlineData("Stadtmarkt Nord", false)]
+    [InlineData("ALDI Sued", true)]
+    [InlineData("Aldi-Filiale 12", true)]
+    public void A_shop_name_sign_matches_whole_words_only(string header, bool found)
+    {
+        var id = Guid.NewGuid();
+        var sign = new ShopSign(id, "name", "aldi");
+        var p = ReceiptParser.Parse(ReadLines.FromText(header + "\nMILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68"), [sign, new ShopSign(id, "name", "dm")]);
+        Assert.Equal(found ? id : null, p.ShopId);
+    }
+
+    [Fact]
+    public void A_shop_name_split_over_two_lines_is_not_one_name() =>
+        Assert.Null(Read("Muster\nMarkt\nMILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\n").ShopId);
+
+    [Fact]
+    public void A_name_written_in_parts_of_one_line_is_found() => Assert.Equal(CorpusReceipt.Markt, Read("MUSTER MARKT Filiale 3\nMILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\n").ShopId);
+
+    // R4: the day is the date next to the time, else the last one after the total, else the header's; never one in the item block
+    [Fact]
+    public void An_offer_date_in_the_header_is_not_the_day() =>
+        Assert.Equal(new DateOnly(2026, 12, 13), Read(Head + "Angebote gueltig ab 01.12.2026\nMILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\n" + Foot).Day);
+
+    [Fact]
+    public void Without_a_time_the_last_date_after_the_total_is_the_day() =>
+        Assert.Equal(new DateOnly(2026, 12, 13), Read(Head + "MILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\nAktion bis 24.12.2026\nDatum 13.12.2026\n").Day);
+
+    [Fact]
+    public void A_date_inside_a_line_of_the_item_block_is_never_the_day()
+    {
+        var p = Read(Head + "JOGHURT MHD 10.12.2026 1,19 B\nBROT 2,49 B\nSUMME 3,68\n");
+        Assert.Null(p.Day);
+        Assert.Equal(new DateOnly(2026, 12, 13), Read(Head + "JOGHURT MHD 10.12.2026 1,19 B\nBROT 2,49 B\nSUMME 3,68\n13.12.2026\n").Day);
+    }
+
+    [Fact]
+    public void A_year_of_0000_is_no_day_and_no_crash() => Assert.Null(Read(Head + "MILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\n13.12.0000 14:32\n").Day);
+
+    // R7: a second total with another amount is a reason, unless the lines between the two explain it
+    [Fact]
+    public void A_second_total_with_another_amount_is_marked()
+    {
+        var p = Read(Head + "MILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\nZU ZAHLEN 4,68\n" + Foot);
+        Assert.True(p.TotalTwice);
+        Assert.Equal(3.68m, p.Total);
+    }
+
+    [Fact]
+    public void A_second_total_with_the_same_amount_or_a_tax_row_is_no_reason()
+    {
+        Assert.False(Read(Head + "MILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\nZU ZAHLEN 3,68\n" + Foot).TotalTwice);
+        Assert.False(Read(Head + "MILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\nGesamt 3,44 0,24 3,68\n" + Foot).TotalTwice);
+    }
+
+    [Fact]
+    public void A_second_total_that_the_lines_between_explain_is_the_total()
+    {
+        var p = Read(Head + "MILCH 1,19 B\nBROT 2,49 B\nSUMME 3,68\nPFAND 0,25 A\nZU ZAHLEN 3,93\n" + Foot);
+        Assert.False(p.TotalTwice);
+        Assert.Equal(3.93m, p.Total);
+        Assert.Equal(["item", "item", "deposit"], p.Lines.Select(l => l.Kind));
+        Assert.Empty(p.Unclassified);
+    }
+
+    // R12: deposit words
+    [Fact]
+    public void A_deposit_slip_is_a_deposit_return_and_Einweg_or_Mehrweg_alone_are_items()
+    {
+        var p = Read(Head + "EINWEGGRILL 12,99 B\nMEHRWEG JOGHURT 0,89 B\nEINWEG PFAND 0,25 A\nPFANDBON -3,00\nPFAND -0,25 A\nSUMME 10,88\n");
+        Assert.Equal([("item", 12.99m), ("item", 0.89m), ("deposit", 0.25m), ("deposit_return", -3.00m), ("deposit_return", -0.25m)], p.Lines.Select(l => (l.Kind, l.Amount)));
+    }
+
     public static IEnumerable<object[]> Names() => CorpusReceipt.All();
 }

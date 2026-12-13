@@ -61,8 +61,8 @@ public class SureChecksTests
     [Fact] public void A_possible_duplicate() => Assert.Equal([Check.MaybeDuplicate], SureChecks.Reasons(Sure(), Text with { DuplicateOf = Guid.NewGuid() }));
 
     [Fact] public void Reasons_come_in_the_order_of_the_table() =>
-        Assert.Equal([Check.SumMismatch, Check.NoCrossCheck, Check.TooFewLines, Check.Unclassified, Check.ShopUnknown, Check.DayOutOfRange, Check.LowConfidence, Check.DigitRepaired, Check.MaybeDuplicate],
-            SureChecks.Reasons(new ParsedReceipt(null, null, null, null, null, null, null, null, null, [], [], [1], true, 0.1f), Text with { Rung = Rungs.Ocr, DuplicateOf = Guid.NewGuid() }));
+        Assert.Equal([Check.SumMismatch, Check.TotalTwice, Check.NoCrossCheck, Check.TooFewLines, Check.Unclassified, Check.ShopUnknown, Check.DayOutOfRange, Check.LowConfidence, Check.DigitRepaired, Check.MaybeDuplicate],
+            SureChecks.Reasons(new ParsedReceipt(null, null, null, null, null, null, null, null, null, [], [], [1], true, 0.1f, true), Text with { Rung = Rungs.Ocr, DuplicateOf = Guid.NewGuid() }));
 
     [Fact] public void Only_the_text_rung_or_a_shop_with_a_profile_confirms_itself()
     {
@@ -71,4 +71,16 @@ public class SureChecksTests
         Assert.True(SureChecks.MayAutoConfirm([], Text with { Rung = Rungs.Ocr, ShopHasProfile = true }));
         Assert.False(SureChecks.MayAutoConfirm([Check.ShopUnknown], Text));
     }
+
+    // R1: decision 8, the AI never confirms, with or without a profile
+    [Theory]
+    [InlineData(Rungs.AiText, false)]
+    [InlineData(Rungs.AiText, true)]
+    [InlineData(Rungs.AiImage, false)]
+    [InlineData(Rungs.AiImage, true)]
+    public void An_ai_rung_never_confirms_itself(string rung, bool profile) =>
+        Assert.False(SureChecks.MayAutoConfirm([], Text with { Rung = rung, ShopHasProfile = profile }));
+
+    // R7
+    [Fact] public void Two_totals_are_a_reason_of_their_own() => Assert.Equal([Check.TotalTwice], SureChecks.Reasons(Sure() with { TotalTwice = true }, Text));
 }
