@@ -187,7 +187,7 @@ public class ReceiptParserCorpusTests
     [InlineData("0,734 kg à 2,49  1,83 B", 0.734, "kg", 2.49, 1.83)]
     public void A_quantity_line_in_more_forms_joins_its_name(string line, double q, string? unit, double price, double amount)
     {
-        var p = Read(Head + "WARE\n" + line + "\nBROT 2,49 B\nSUMME " + (decimal)amount + "\n");
+        var p = Read(Head + "WARE\n" + line + "\nBROT 2,49 B\nSUMME " + ((decimal)amount).ToString(System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + "\n");
         Assert.Equal(2, p.Lines.Count);
         Assert.Equal(("WARE", (decimal)q, unit, (decimal)price, (decimal)amount), (p.Lines[0].Name, p.Lines[0].Quantity, p.Lines[0].Unit, p.Lines[0].UnitPrice, p.Lines[0].Amount));
         Assert.Empty(p.Unclassified);
