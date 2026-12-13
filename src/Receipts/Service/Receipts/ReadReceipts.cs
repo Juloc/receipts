@@ -49,7 +49,7 @@ public sealed class ReadReceipts(TimeProvider clock) : Service<ReceiptsQuery, Re
         var limit = Math.Clamp(c.In.Limit, 1, MaxRows);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var from = DateOnly.TryParseExact(c.In.Month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m) && m.Year is >= 1990 and <= 2100 ? m : new DateOnly(today.Year, today.Month, 1);
-        var state = c.In.State is "to_check" or "reading" or "failed" ? c.In.State : null;
+        var state = c.In.State is not (null or "all") && ReceiptStates.Filters.Contains(c.In.State) ? c.In.State : null;
         var search = c.In.Search is { Length: > 100 } text ? text[..100] : c.In.Search;
         var first = true;
         DateOnly cursorDay = default;
