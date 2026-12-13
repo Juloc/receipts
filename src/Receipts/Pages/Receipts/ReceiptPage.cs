@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 
+
 namespace Receipts.Receipts;
 
 /// <summary>
@@ -172,8 +173,14 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
     {
         var v = _v;
         var parts = new List<IComponent>();
-        if (v.Sums.Reasons.Count > 0)
-            parts.Add(new Notice("warn", v.Sums.Reasons.Select(r => (IComponent)new El(Tag.P, new T("reason." + r))).ToArray()));
+        // the reasons the reading stored (the checks of "Sure") come after the ones the sums give; the sums' own words stand for a difference
+        var stored = (v.Waiting ?? []).Where(r => !v.Sums.Reasons.Contains(r) && (r != Reading.Check.SumMismatch || !v.Sums.Reasons.Contains(Reason.SumDiffers)) && Reading.Check.All.Contains(r)).ToList();
+        if (v.Sums.Reasons.Count + stored.Count > 0)
+        {
+            var notes = v.Sums.Reasons.Concat(stored).Select(r => (IComponent)new El(Tag.P, new T("reason." + r))).ToList();
+            if (v.DuplicateOf is { } other && stored.Contains(Reading.Check.MaybeDuplicate)) notes.Add(new LinkButton("/r/" + other.ToString("D"), "reason.duplicate_of", ButtonKind.Outline));
+            parts.Add(new Notice("warn", [.. notes]));
+        }
         else if (v.State == ReceiptStates.Confirmed) parts.Add(new Notice("ok", new T("receipt.is_confirmed")));
         else parts.Add(new Notice("ok", new T("receipt.ready")));
         var lines = new List<ValueLine>

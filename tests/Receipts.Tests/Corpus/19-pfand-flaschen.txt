@@ -1,0 +1,23 @@
+# deposit of a crate
+# total: 7.26
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+BIER 6ER                        4,99 A
+PFAND 0,08 x 6                  0,48 A
+CHIPS                           1,79 B
+----------------------------------------
+SUMME                   EUR     7,26
+Gegeben Karte                   7,26
+Steuer %   Netto  Steuer  Brutto
+A 19,0%     4,60   0,87     5,47
+B  7,0%     1,67   0,12     1,79
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

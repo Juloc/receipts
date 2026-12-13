@@ -6,11 +6,12 @@ namespace Receipts.Receipts;
 public static class ReceiptStates
 {
     public const string Reading = "reading", ToCheck = "to_check", Confirmed = "confirmed", Failed = "failed";
-    public static readonly string[] Filters = ["all", ToCheck, Reading, Failed];
+    /// <summary>The states a list can be filtered by, written once (the page and <c>ReadReceipts</c> both read this list); "all" is no filter.</summary>
+    public static readonly string[] Filters = ["all", ToCheck, Reading, Failed, Confirmed];
 }
 
 /// <param name="Month">The month as <c>yyyy-MM</c>; null or a text that is no month is this month.</param>
-/// <param name="State">One of <c>all</c>, <c>to_check</c>, <c>reading</c>, <c>failed</c>; anything else is <c>all</c>.</param>
+/// <param name="State">One of <c>all</c>, <c>to_check</c>, <c>reading</c>, <c>failed</c>, <c>confirmed</c>; anything else is <c>all</c>.</param>
 /// <param name="Search">A word of the shop or of a line, or null.</param>
 /// <param name="After">The cursor of the previous page (its <c>next</c>); null starts the list.</param>
 /// <param name="Limit">How many receipts at most; kept between 1 and 50.</param>
@@ -23,11 +24,12 @@ public sealed record ReceiptList(Page<ReceiptListRow> Rows);
 
 public sealed record ReceiptLineRow(int Position, string Kind, string Name, decimal Quantity, string? Unit, decimal? UnitPrice, decimal Amount, string Origin);
 
-/// <summary>A receipt for the editor: its head, its lines in order, the sums with the reasons, and what the person may do with it.</summary>
+/// <summary>A receipt for the editor: its head, its lines in order, the sums with the reasons, and what the person may do with it. <paramref name="Waiting"/> are the reason codes the reading stored (the checks of milestone 2); <paramref name="DuplicateOf"/> is the receipt it may duplicate.</summary>
 public sealed record ReceiptView(
     Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, string Payment, string Source,
     decimal? AcceptedDifference, bool DifferenceAccepted, bool CanWrite, bool Shared, DateTimeOffset CreatedAt,
-    IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums, IReadOnlyList<SourceRow> Sources);
+    IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums, IReadOnlyList<SourceRow> Sources,
+    IReadOnlyList<string>? Waiting = null, Guid? DuplicateOf = null);
 
 /// <summary>One line of the form as it was typed: the texts are read by the service (R1). <paramref name="Index"/> is the number the form gave the line; it names the wrong field.</summary>
 public sealed record LineInput(int Index, string Kind, string Name, string Quantity, string UnitPrice, string Amount);

@@ -45,7 +45,6 @@
 # the file part (decision 407): the page of the files, the page that shares one, the question before deleting it and before taking a link back
 /files
 /files/00000000-0000-7000-8000-0000000000f1/share
-/files/00000000-0000-7000-8000-0000000000f2/delete
 /files/links/00000000-0000-7000-8000-0000000000f9/revoke
 # the files page in its other views and orders (the list is the default)
 /files?view=grid

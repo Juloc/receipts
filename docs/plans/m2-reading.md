@@ -71,3 +71,11 @@ public interface IRung { string Name { get; } Task<RungResult> ReadAsync(RungInp
 **Corpus:** `tests/Receipts.Tests/Corpus/*.txt`, one receipt per file, the text lines as printed, a header comment with the expected total, lines count and expected reason codes (empty = sure). Boxes for the text rung come from a small helper that lays lines out at fixed heights. **Tests:** `NumbersTests`, `LinesTests`, `ReceiptParserCorpusTests` (theory over the corpus), `SureChecksTests` (each code alone), `ReadQueueTests` (lease expiry counts an attempt, stale lease cannot write, stale version keeps only read_runs, one live job, 3 attempts), `LogTests` (a run logs no line text or amount).
 
 **How the chief checks:** the check green; the corpus results; a made-up digital PDF through the worker in the running app; the list's reading state and the reasons on Beleg at 375 and 1440 px, light and dark.
+
+## Change (chief, 2026-12-13, later): base's OCR module
+
+Base builds `Base.Ocr` (v2.0.1-dev.3): `IOcr.ReadAsync(path, mediaType, ct) -> Result<OcrResult(Lines, Engine "pdf_text"|"ocr", Pages)>`, `OcrLine(Text, X0, Y0, X1, Y1, Confidence, Page)`; it does the digital test, PdfPig and RapidOcrNet. So Belege adds **no** OCR package: `Logic/Reading/IOcrSource.cs` copies that shape as a marked stopgap (default: code `ocr_absent`), one rung `ReadRung` stores `text` or `ocr` from `Engine`, a `TextLine` is made from one `OcrLine` (no `Word`, no `Lines.FromWords`). At the base sync the stand-in goes and `Base.Ocr` is referenced. Milestone 0's probe is dropped: base measured about 2 s per 24 MP photo; the quality on real receipts is measured with the app itself.
+
+## Change (owner, 2026-12-13): no stopgaps
+
+The owner forbids stopgaps and copies of base parts. Every "stopgap" above is dropped: the share target, the job queue and the OCR come only from base (asked for: base requests 5, 6, 7 and `Base.Ocr`) and are wired after base tags them. Until then this slice builds only what needs no missing base part.

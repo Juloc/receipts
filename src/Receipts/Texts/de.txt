@@ -92,6 +92,8 @@ err.receipt.changed = Der Beleg wurde inzwischen geändert. Die Seite zeigt den 
 err.receipt.no_difference = Es gibt keine Differenz zu akzeptieren.
 err.receipt.difference_open = Die Differenz ist noch nicht akzeptiert.
 err.receipt.not_ready = Der Beleg kann noch nicht bestätigt werden: Es fehlt etwas (siehe Summen).
+err.receipt.already_confirmed = Der Beleg ist schon bestätigt.
+err.receipt.not_to_check = Eine Differenz lässt sich nur bei einem Beleg akzeptieren, der noch zu prüfen ist.
 
 # die Werkzeuge der KI-Seite (TOOL-03)
 aitool.read_receipts.title = Belege lesen
@@ -122,3 +124,13 @@ capture.done = Fertig
 capture.same_file = „{name}“ war schon auf einem Beleg und wurde nicht noch einmal angelegt.
 capture.same_file_open = Beleg öffnen
 receipt.add_original = Foto oder Datei hinzufügen
+reason.sum_mismatch = Die Positionen ergeben nicht die Summe auf dem Bon.
+reason.no_cross_check = Weder die Steuertabelle noch der bezahlte Betrag bestätigen die Summe.
+reason.too_few_lines = Es wurden weniger als zwei Positionen gelesen.
+reason.unclassified = Mindestens eine Zeile im Bon konnte nicht zugeordnet werden.
+reason.shop_unknown = Der Laden ist noch nicht bekannt.
+reason.day_out_of_range = Der Tag auf dem Bon liegt nicht in den letzten 60 Tagen.
+reason.low_confidence = Eine Zahl wurde unsicher gelesen.
+reason.digit_repaired = Eine Ziffer wurde aus einem Buchstaben erraten.
+reason.maybe_duplicate = Vielleicht doppelt.
+reason.duplicate_of = Zum anderen Beleg
