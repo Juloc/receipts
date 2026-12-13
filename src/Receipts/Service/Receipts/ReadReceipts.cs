@@ -10,7 +10,7 @@ namespace Receipts.Receipts;
 /// shop and the line names. The day sums for the days on the page come in the same statement as a column of each row, so the list is one trip. Never a count of all receipts.
 /// </summary>
 [NoTool("the AI reads receipts only through receipts_list (ARCHITECTURE 6a): own confirmed receipts, off until the person turns it on")]
-public sealed class ReadReceipts(TimeProvider clock) : Service<ReceiptsQuery, ReceiptList>
+public sealed class ReadReceipts(TimeProvider clock, Zones zones) : Service<ReceiptsQuery, ReceiptList>
 {
     public override ServiceInfo Info => new(Op.Read, "receipts.read");
 
@@ -47,9 +47,9 @@ public sealed class ReadReceipts(TimeProvider clock) : Service<ReceiptsQuery, Re
     protected override async ValueTask<Result<ReceiptList>> Run(Call<ReceiptsQuery> c)
     {
         var limit = Math.Clamp(c.In.Limit, 1, MaxRows);
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zones.For(c.Caller)).DateTime);
         var from = DateOnly.TryParseExact(c.In.Month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m) && m.Year is >= 1990 and <= 2100 ? m : new DateOnly(today.Year, today.Month, 1);
-        var state = c.In.State is "to_check" or "reading" or "failed" ? c.In.State : null;
+        var state = c.In.State is not (null or "all") && ReceiptStates.Filters.Contains(c.In.State) ? c.In.State : null;
         var search = c.In.Search is { Length: > 100 } text ? text[..100] : c.In.Search;
         var first = true;
         DateOnly cursorDay = default;

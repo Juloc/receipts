@@ -1,27 +1,35 @@
 # receipts (Belege): state
 
-**Working, on Debian (WSL) since 2026-12-13.** Base **2.0.0**. Builders run only `check.sh --quick` through devq; the chief runs the full check once before a merge into `dev`. **No stopgaps and no copies of base parts** (owner, 2026-12-13): a missing base part goes to the base chief, Belege waits for its tag.
+**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.6**. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
 
 ## Done
 
 - Scope, decisions 1 to 17, inventory, research, architecture draft 2, pages chosen (Belege A, Beleg A): [SCOPE.md](SCOPE.md), [DECISIONS.md](DECISIONS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [PAGES.md](PAGES.md).
-- **Milestone 1a** (receipts by hand, edit, sums box, accept a difference, confirm, delete; B never sees A's) and the **pure part of milestone 2** (`Logic/Reading/`: number parser, `ReceiptParser`, `SureChecks`, one confirm routine, 31 made-up receipts in `tests/Receipts.Tests/Corpus/`), together on branch `m1a`.
+- **Milestone 1a** (receipts by hand, edit, sums box, accept a difference, confirm, delete; B never sees A's) and the **pure part of milestone 2** (`Logic/Reading/`: number parser, `ReceiptParser`, `SureChecks`, one confirm routine, 31 made-up receipts in `tests/Receipts.Tests/Corpus/`), **merged into `dev`** on 2026-12-13 (PR 2; 102 tests green on GitHub; pages looked at in the browser at 1440 px light and 375 px dark), with the backend fixes B1, B3, B4 (filter, no chip), B6, B7, B10, B11, B12b, B13, B14.
 - Milestone 0's own probe is dropped: base built `Base.Ocr` (PdfPig + RapidOcrNet), with an idle release of its memory.
 
-## In progress
+## Branches
 
-- Full check of `m1a` (with the walkthrough), then the pictures at 375 and 1440 px, light and dark, then merge into `dev`.
-- **1b/1c** on branch `m1bc` (builder): photo and file upload through base's file doors, the originals on Beleg, sharing with the household. Plan: [plans/m1bc-photos-files-sharing.md](plans/m1bc-photos-files-sharing.md).
+- `dev`: milestone 1a and the pure reading logic.
+- `m1bc` (pushed, 3 commits): photos and files, capture page, originals on Beleg, delete with files. **Not compiled** after the builder's last fixes. Teilen and the share target not built (base parts). Own PDF page counter must be replaced by base's `PdfPages.Count` (dev.4) before the merge.
+- `fix-reading` (pushed): WIP commit 4f8a045 with R1-R4, R7, R12 of the fix list, not compiled; R5-R18 not done. Brief: [reviews/2026-12-13-FIXES.md](reviews/2026-12-13-FIXES.md) "Reading".
+- Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
+- Order: fix-reading (on top of `dev`); m1bc (PdfPages from base, merge `dev` in); page fixes P1 to P22 after m1bc; then AI tools, milestone 3. Open for the owner: a "Bestätigt" chip on the list (B4), the chip count (P11).
 
 ## Waiting for base (asked 2026-12-13)
 
-`Base.Ocr` (v2.0.1-dev.3, idle release dev.4), a job queue (request 6), the web share target and a server-side file save (requests 5 and 7). Then: migration 002, the worker and the rungs as [plans/m2-reading.md](plans/m2-reading.md) says. Later: the capability store (request 4) for Finanzen (milestone 6).
+`Base.Ocr` (dev.3; idle release and `PdfPages.Count` in dev.4), a job queue and the web share target (second base chief), groups and a directory of the own group for sharing (after dev.4, decision 20). `FileSaver.SaveAsync` exists since dev.2. Then: migration 002, the worker and the rungs as [plans/m2-reading.md](plans/m2-reading.md) says. Later: the capability store (request 4) for Finanzen (milestone 6).
 
 ## Ready for release
 
 Nothing yet. 0.1 (decision 16) needs reading in the worker, photos and files, and sharing, with no stopgap in the app.
 
+## Not on GitHub
+
+- The owner's Paperless token file `~/.config/receipts-probe/paperless.env` (keys PAPERLESS_URL, PAPERLESS_TOKEN, PAPERLESS_IP): it is on the dev VM too (mode 600); never read or print it.
+- `probe/` (git-ignored milestone-0 probe, dropped) and the empty folder `~/.local/share/receipts-probe/`: not needed.
+- Nothing else: no keys, no test data, no deploy.
+
 ## Notes
 
-- The Paperless token is in `~/.config/receipts-probe/paperless.env` (mode 600, the owner's); `probe/` (git-ignored) is unused and can go.
 - After 1b/1c: plan the AI tools (decision 17, read and change, review-light), learning (3), Paperless (4).

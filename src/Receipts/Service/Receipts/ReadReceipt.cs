@@ -44,7 +44,7 @@ public sealed class ReadReceipt : Service<Guid, ReceiptView>
         var money = new List<SumLine>(lines.Items.Count);
         foreach (var l in lines.Items) money.Add(new SumLine(l.Kind, l.Quantity, l.Amount));
         var sums = Sums.Of(money, h.Total, h.Subtotal, h.Rounding, h.Shop.Length > 0, h.Day is not null);
-        var accepted = h.Accepted is { } a && sums.Difference is { } d && a == d && h.Fingerprint is { } f && f.AsSpan().SequenceEqual(Fingerprint.Of(h.Total, h.Currency, money));
+        var accepted = ReceiptStore.Accepted(h.Accepted, h.Fingerprint, sums, Fingerprint.Of(h.Total, h.Currency, money));
         return new ReceiptView(h.Id, h.Version, h.State, h.Kind, h.Shop, h.Day, h.Time, h.Currency, h.Total, h.Payment, h.Source, h.Accepted, accepted, h.CanWrite, h.Shared, h.CreatedAt, lines.Items, sums, h.Reasons, h.DuplicateOf);
     }
 }

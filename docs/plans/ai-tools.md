@@ -109,3 +109,7 @@ Page (`ReceiptPagesTests`): the notice and the button show only for the owner an
 - The chief reads the diff for rule 1 of section 1 in every tool (`user_id = caller`), then runs `review-light`.
 - Docs changed in the same commits (C-11); nothing private in the diff (C-06); the three base requests sent in ONE message to the base chief chat (C-26); `cleanup` at the end (C-21).
 - Part 2 is opened as its own small build once base ships the read switch (look the base version up live, C-17).
+
+## Change (chief, 2026-12-13, later): base has the switch
+
+Base v2.0.1-dev.3 already gates every tools/call through a token or the hub, read tools included, with the person's switch "The AI may use my tools". Belege sets `BaseAppOptions.AiToolsOffByDefault = true`; `receipts_list` is then refused with `tools_off` until the person switches it on under Settings › AI tools. `ServiceInfo.Transient` exists since dev.2. So part 2 is **not** blocked: both parts are built together once Belege is synced to base dev.3 or later. Only need (3), undo in every mode, waits for base (the second base chief); Belege's own undo button covers every mode until then.

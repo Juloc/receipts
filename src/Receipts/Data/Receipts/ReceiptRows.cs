@@ -6,11 +6,12 @@ namespace Receipts.Receipts;
 public static class ReceiptStates
 {
     public const string Reading = "reading", ToCheck = "to_check", Confirmed = "confirmed", Failed = "failed";
-    public static readonly string[] Filters = ["all", ToCheck, Reading, Failed];
+    /// <summary>The states a list can be filtered by, written once (the page and <c>ReadReceipts</c> both read this list); "all" is no filter.</summary>
+    public static readonly string[] Filters = ["all", ToCheck, Reading, Failed, Confirmed];
 }
 
 /// <param name="Month">The month as <c>yyyy-MM</c>; null or a text that is no month is this month.</param>
-/// <param name="State">One of <c>all</c>, <c>to_check</c>, <c>reading</c>, <c>failed</c>; anything else is <c>all</c>.</param>
+/// <param name="State">One of <c>all</c>, <c>to_check</c>, <c>reading</c>, <c>failed</c>, <c>confirmed</c>; anything else is <c>all</c>.</param>
 /// <param name="Search">A word of the shop or of a line, or null.</param>
 /// <param name="After">The cursor of the previous page (its <c>next</c>); null starts the list.</param>
 /// <param name="Limit">How many receipts at most; kept between 1 and 50.</param>
