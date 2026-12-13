@@ -86,3 +86,11 @@ insert into receipts (id, user_id, state, source, shop_text, day, sort_day, curr
 values ('00000000-0000-7000-8000-000000000199', '00000000-0000-7000-8000-0000000000a1', 'to_check', 'manual', 'Shared hardware store', current_date, current_date, 'EUR', 12.50, '{}', now(), now());
 insert into receipt_shares (receipt_id, person_id, can_write)
 select '00000000-0000-7000-8000-000000000199', id, false from users order by created_at limit 1;
+
+-- The originals of the receipt that is being read (0104): two PDF files, so the capture page shows its strip and the receipt shows the links (PDFs are links, so nothing is asked of a file that has no bytes here). Made-up names (SEC-06).
+insert into files (id, user_id, owner_key, name, media_type, declared_type, size, sha256, created_at)
+select ('00000000-0000-7000-8000-0000000000f' || (4 + n))::uuid, u.id, 'receipt:00000000-0000-7000-8000-000000000104', (array['scan-front.pdf', 'scan-back.pdf'])[n], 'application/pdf', 'application/pdf', 52000 + n, sha256(convert_to('seed-original-' || n, 'UTF8')), now() - interval '1 hour'
+from generate_series(1, 2) as n, (select id from users order by created_at limit 1) as u;
+insert into receipt_sources (id, receipt_id, user_id, position, file_id, sha256)
+select gen_random_uuid(), '00000000-0000-7000-8000-000000000104', u.id, n - 1, ('00000000-0000-7000-8000-0000000000f' || (4 + n))::uuid, sha256(convert_to('seed-original-' || n, 'UTF8'))
+from generate_series(1, 2) as n, (select id from users order by created_at limit 1) as u;

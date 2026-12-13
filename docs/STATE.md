@@ -15,6 +15,13 @@
 - **Milestone 0** ([plans/m0-measure.md](plans/m0-measure.md)): 30 receipts fetched and read by OCR into `~/.local/share/receipts-probe/data` (outside the repository, mode 700). The rough parse and `results.json` were changed after that read and have not been run; the report is missing.
 - The owner's Paperless token is in `~/.config/receipts-probe/paperless.env` (mode 600). Delete it when the probe is done.
 
+## Slice 1b (branch m1bc, from m1a): photos and files
+
+- Photos and files: "Foto"/"Datei" on the list post to `/new/upload` (an empty receipt in state `reading`), `/capture/{id}` uses base's `FileDrop` and upload door (owner key `receipt:<id>`); `ReceiptFiles` (an `IFileObserver`) makes the stored file a source; "Fertig" (`FinishCapture`) judges every source by its bytes (`SourceRules`: kind, HEIC, 40 megapixels, 10 PDF pages, 60 s). `ReceiptFileAccess` lets a person who may see the receipt read its files.
+- **Not built, by the owner's rule (no stopgaps): the share target** (base builds it) **and Teilen** (the dialog, `ShareReceipt`, "von <Name>" in the list). Teilen needs two base parts: a read of the household's people (name and id of the other active people) for a member, since `ListPeople` is the administrator's, and the sharer's name for a shared receipt. A shared receipt that exists (a `receipt_shares` row) is already read-only for the other person, with its originals readable through `ReceiptFileAccess`; the tests make the row by SQL.
+- The reading queue is milestone 2: `FinishCapture` has the marked line `// M2: enqueue the first reading job here`. A receipt in `reading` is also one whose capture is still open.
+- A PDF's pages are counted from its bytes (no package); PdfPig in milestone 2 reads them for real.
+
 ## Next
 
 1. The check green, then the pages at 375 and 1440 px, light and dark; merge `m1a` into `dev`.
