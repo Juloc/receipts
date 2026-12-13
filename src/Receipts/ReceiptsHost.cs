@@ -24,6 +24,7 @@ public static class ReceiptsHost
         Migrations = [Migrations],
         Description = new Localized("Your receipts in one place: read, checked, and sorted by day.", "Deine Belege an einem Ort: gelesen, geprüft und nach Tagen sortiert."),
         Icon = "inbox",
+        AccentHue = 299,       // equal to --accent-hue in Assets/app.css (COLOR-01)
         // the file part (decision 407): the photos and files of a receipt come in slice 1b; the bytes and the delete path (R9) are the base's
         Files = new FilesOptions(),
         // the menu: the receipts, and the settings at the foot (and in the person menu)
