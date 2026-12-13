@@ -34,6 +34,10 @@ public partial class PageBudgetTests
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         await kit.SeedAsync("budget-seed.sql", admin.Id);
 
+        // the pages of one receipt, asked by the id the seed made: being read, with ten originals (the capture page and the receipt)
+        const string Seeded = "00000000-0000-7000-8000-0000000000b1";
+        routes.AddRange([$"/capture/{Seeded}", $"/r/{Seeded}"]);
+
         var asked = 0;
         foreach (var route in routes)
         {
