@@ -1,0 +1,26 @@
+# deposit and deposit return
+# total: 2.97
+# upload: 2026-12-13
+# rung: text
+# lines: 6
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+COLA 1,5L                       1,59 A
+PFAND 0,25                      0,25 A
+MINERALWASSER                   0,69 A
+PFAND 0,25                      0,25 A
+LEERGUT                        -1,00
+MILCH 1,5%                      1,19 B
+----------------------------------------
+SUMME                   EUR     2,97
+Gegeben Karte                   2,97
+Steuer %   Netto  Steuer  Brutto
+A 19,0%     1,50   0,28     1,78
+B  7,0%     1,11   0,08     1,19
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

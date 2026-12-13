@@ -1,0 +1,24 @@
+# cash with change
+# total: 8.57
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+EIER 10ER                       2,49 B
+KAFFEE                          4,99 A
+ZUCKER                          1,09 B
+----------------------------------------
+SUMME                   EUR     8,57
+Gegeben Bar                    20,00
+Rueckgeld                      11,43
+Steuer %   Netto  Steuer  Brutto
+A 19,0%     4,19   0,80     4,99
+B  7,0%     3,35   0,23     3,58
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

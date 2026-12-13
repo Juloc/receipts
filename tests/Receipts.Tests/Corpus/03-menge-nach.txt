@@ -1,0 +1,24 @@
+# weight line after the item
+# total: 5.12
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+BANANEN                         1,83 B
+  0,734 kg x 2,49 EUR/kg
+MILCH 1,5%                      1,19 B
+APFEL                           2,10 B
+  1,050 kg x 2,00 EUR/kg
+----------------------------------------
+SUMME                   EUR     5,12
+Gegeben Karte                   5,12
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     4,79   0,33     5,12
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

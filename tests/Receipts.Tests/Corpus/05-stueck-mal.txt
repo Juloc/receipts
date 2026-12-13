@@ -1,0 +1,24 @@
+# count x price after
+# total: 6.74
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+BROETCHEN                       2,58 B
+  2 x 1,29
+MILCH 1,5%                      1,19 B
+JOGHURT                         2,97 B
+  3 x 0,99
+----------------------------------------
+SUMME                   EUR     6,74
+Gegeben Karte                   6,74
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     6,30   0,44     6,74
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

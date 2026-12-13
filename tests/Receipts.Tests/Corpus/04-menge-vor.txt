@@ -1,0 +1,24 @@
+# weight line before the item
+# total: 6.02
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+0,734 kg x 2,49 EUR/kg
+BANANEN                         1,83 B
+MILCH 1,5%                      1,19 B
+1,500 kg x 2,00 EUR/kg
+KARTOFFELN                      3,00 B
+----------------------------------------
+SUMME                   EUR     6,02
+Gegeben Karte                   6,02
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     5,63   0,39     6,02
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

@@ -1,0 +1,24 @@
+# bakery, cash, 7%
+# total: 8.80
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Baeckerei Mustermann
+Brotgasse 7
+12345 Beispielstadt
+UID Nr.: DE000000003
+----------------------------------------
+BROETCHEN                       1,80 B
+  4 x 0,45
+LAIB BROT                       3,80 B
+KAESEKUCHEN                     3,20 B
+----------------------------------------
+SUMME                   EUR     8,80
+Gegeben Bar                    20,00
+Rueckgeld                      11,20
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     8,22   0,58     8,80
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

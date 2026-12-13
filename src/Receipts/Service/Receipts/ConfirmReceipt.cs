@@ -20,12 +20,6 @@ public sealed class ConfirmReceipt(TimeProvider clock) : Service<ReceiptAt, int>
         var (sums, print) = ReceiptStore.Weigh(row, await ReceiptStore.LinesAsync(c.Tx, c.In.Id, row.Owner, c.Ct));
         if (sums.Reasons.Any(r => r != Reason.SumDiffers)) return Error.Conflict("receipt.not_ready", "The receipt cannot be confirmed yet.");
         if (sums.Reasons.Contains(Reason.SumDiffers) && !ReceiptStore.Accepted(row, sums, print)) return Error.Conflict("receipt.difference_open", "The difference is not accepted.");
-        var version = row.Version + 1;
-        var now = clock.GetUtcNow();
-        await c.Tx.ExecAsync("""
-            update receipts set state = 'confirmed', confirmed_by = 'person', confirmed_at = $3, fingerprint = $4, reasons = $5, version = $6, updated_at = $3
-            where id = $1 and user_id = $2
-            """, c.Ct, c.In.Id, row.Owner, now, print, sums.Reasons.ToArray(), version);
-        return version;
+        return await ReceiptStore.ConfirmAsync(c.Tx, c.In.Id, row, sums, print, "person", clock.GetUtcNow(), c.Ct);
     }
 }
