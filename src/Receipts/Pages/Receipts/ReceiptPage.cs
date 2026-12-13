@@ -74,7 +74,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
     }
 
     /// <summary>A wrong field shows the form again with it named (FORM-02); an error of the whole receipt ("changed in the meantime", "the sums differ") shows the page again with the notice at the top and what was typed kept, never a bare error page.</summary>
-    private static PageResult Answer(Error e) => e.Fields is { Count: > 0 } ? PageResult.From(e) : PageResult.Again(e);
+    private static PageResult Answer(Error e) => e.Kind == ErrorKind.Conflict && e.Fields is not { Count: > 0 } ? PageResult.Again(e) : PageResult.From(e);   // "not found" stays a 404, never the page again
 
     // ---- the page ----
 
