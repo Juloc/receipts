@@ -92,6 +92,8 @@ err.receipt.changed = The receipt was changed in the meantime. The page shows th
 err.receipt.no_difference = There is no difference to accept.
 err.receipt.difference_open = The difference is not accepted yet.
 err.receipt.not_ready = The receipt cannot be confirmed yet: something is missing (see the sums).
+err.receipt.already_confirmed = The receipt is confirmed already.
+err.receipt.not_to_check = A difference can only be accepted on a receipt that is still to be checked.
 
 # the tools of the AI page (TOOL-03)
 aitool.read_receipts.title = Read receipts

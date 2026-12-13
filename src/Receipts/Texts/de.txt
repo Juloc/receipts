@@ -92,6 +92,8 @@ err.receipt.changed = Der Beleg wurde inzwischen geändert. Die Seite zeigt den 
 err.receipt.no_difference = Es gibt keine Differenz zu akzeptieren.
 err.receipt.difference_open = Die Differenz ist noch nicht akzeptiert.
 err.receipt.not_ready = Der Beleg kann noch nicht bestätigt werden: Es fehlt etwas (siehe Summen).
+err.receipt.already_confirmed = Der Beleg ist schon bestätigt.
+err.receipt.not_to_check = Eine Differenz lässt sich nur bei einem Beleg akzeptieren, der noch zu prüfen ist.
 
 # die Werkzeuge der KI-Seite (TOOL-03)
 aitool.read_receipts.title = Belege lesen
