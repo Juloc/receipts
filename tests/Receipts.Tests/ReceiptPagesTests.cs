@@ -92,7 +92,7 @@ public partial class ReceiptPagesTests
         var id = await MakeReceipt(kit, a);
         // the lines add up to 2,00 and the receipt says 2,40: a difference nobody accepted
         var open = await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,00", "confirm"));
-        Assert.Equal(HttpStatusCode.Conflict, open.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, open.StatusCode);
         Assert.Equal("to_check", await StateOf(kit, id));
 
         // accept it (saves what is typed, then accepts), then confirm
@@ -103,7 +103,7 @@ public partial class ReceiptPagesTests
         // another amount takes the acceptance and the confirmation back
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,10"))).StatusCode);
         Assert.Equal("to_check", await StateOf(kit, id));
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,10", "confirm"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,10", "confirm"))).StatusCode);
     }
 
     [Fact]
