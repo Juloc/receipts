@@ -18,3 +18,56 @@ Branch `m2` from `dev` (after `m1a` is merged). Architecture: [../ARCHITECTURE.m
 ## Not in this slice
 
 The OCR engine (after milestone 0), learning (3), Paperless (4), AI (5), Finanzen (6). No page beyond the reading state and the reason codes on existing pages.
+
+## Exact shapes (chief, 2026-12-13)
+
+Base 2.0.0 has **no** job queue: build it here as a stopgap (`// STOPGAP(base): job queue, base request 6`). Folders: `Logic/Reading/` (pure logic and the queue's SQL), `Workers/` (the background services).
+
+```csharp
+// Logic/Reading/Words.cs
+public sealed record Word(string Text, float X, float Y, float W, float H, float Confidence, int Page);
+public sealed record TextLine(int No, string Text, IReadOnlyList<Word> Words, float MinConfidence);   // Confidence 1 for a text layer
+public static class Lines { public static IReadOnlyList<TextLine> FromWords(IReadOnlyList<Word> words); }  // step 1 of the parser
+
+// Logic/Reading/Numbers.cs: the one culture-free parser (R1): "1,29" "-0,50" "1.234,56" "2 x 1,29" "0,734 kg"; "1.29" only when no comma form exists on the receipt
+public static class Numbers { public static bool TryAmount(string s, out decimal value); public static bool TryQuantity(string s, out decimal q, out string? unit); }
+
+// Logic/Reading/ReceiptParser.cs (pure; steps 2 to 6)
+public sealed record ParsedLine(string Kind, string Name, decimal? Quantity, string? Unit, decimal? UnitPrice, decimal Amount, char? TaxLetter, int[] SourceLines);   // Kind as receipt_lines.kind
+public sealed record VatRow(char? Letter, decimal Rate, decimal Net, decimal Tax, decimal Gross);
+public sealed record ParsedReceipt(string? ShopName, Guid? ShopId, DateOnly? Day, TimeOnly? Time, string? ReceiptNo,
+    decimal? Total, decimal? Subtotal, decimal? Rounding, decimal? Paid, IReadOnlyList<ParsedLine> Lines, IReadOnlyList<VatRow> Vat,
+    IReadOnlyList<int> Unclassified, bool DigitRepaired, float MinPriceConfidence);
+public sealed record ShopSign(Guid ShopId, string Kind, string ValueNorm);
+public static class ReceiptParser { public static ParsedReceipt Parse(IReadOnlyList<TextLine> lines, IReadOnlyList<ShopSign> signs); }
+
+// Logic/Reading/SureChecks.cs (pure): every failing check is one code, in this order
+//   sum_mismatch, no_cross_check, too_few_lines, unclassified, shop_unknown, day_out_of_range, low_confidence, digit_repaired, maybe_duplicate
+public sealed record CheckContext(string Rung, bool ShopHasProfile, DateOnly UploadDay, Guid? DuplicateOf);
+public static class SureChecks { public static IReadOnlyList<string> Reasons(ParsedReceipt p, CheckContext c); }
+//   "may auto-confirm" = Reasons is empty AND (Rung == "text" OR ShopHasProfile). No profiles exist before milestone 3: ShopHasProfile is false for now.
+
+// Logic/Reading/ReadQueue.cs (SQL as in section 3; every write fenced by the lease)
+public sealed record ReadJob(Guid Id, Guid Receipt, Guid Owner, string Rung, Guid Lease, int Attempts);
+public static class ReadQueue {
+  public static ValueTask EnqueueAsync(SqlTx tx, Guid receipt, Guid owner, string rung, CancellationToken ct);   // one live job per receipt
+  public static ValueTask<ReadJob?> TakeAsync(SqlTx tx, string rung, DateTimeOffset now, CancellationToken ct);    // for update skip locked, lease 5 min
+  public static ValueTask<bool> FinishAsync(SqlTx tx, ReadJob job, string? nextRung, CancellationToken ct);       // false when the lease is gone
+  public static ValueTask FailAsync(SqlTx tx, ReadJob job, string code, DateTimeOffset now, CancellationToken ct); // retry after 1, then 5 min; 3rd → failed, receipt to_check (has lines) or failed
+}
+
+// Logic/Reading/IRung.cs
+public sealed record RungInput(Guid Receipt, Guid Owner, IReadOnlyList<(Guid FileId, int Position, string Path, string Type)> Sources);
+public sealed record RungResult(string Engine, IReadOnlyList<TextLine>? Lines, string? Code, string? NextRung);   // Code e.g. not_digital, ocr_absent
+public interface IRung { string Name { get; } Task<RungResult> ReadAsync(RungInput input, CancellationToken ct); }
+//   TextRung (PdfPig; Logic/Reading/TextRung.cs): digital test per page; not digital → NextRung "ocr". OcrRung: always Code "ocr_absent".
+
+// Workers/ReadingWorker.cs: one BackgroundService per IRung; take → read (60 s cancel) → parse → checks → write (only while the receipt is reading/to_check with the version read) →
+//   read_runs row (lines and result as jsonb) → auto-confirm through ConfirmReceipt's reconciliation, or to_check with the reasons stored.
+```
+
+**Where the reasons are stored:** in `receipts` if 001 has a column for them (look), else a new column `reasons text[]` in 002 (add it to ARCHITECTURE section 2 in the same commit). **The enqueue seam:** branch m1bc leaves the line `// M2: enqueue the first reading job here` in its `FinishCapture`; you add a public `ReadQueue.EnqueueAsync` and a test service `StartReading` used by tests; the chief wires the two at the merge.
+
+**Corpus:** `tests/Receipts.Tests/Corpus/*.txt`, one receipt per file, the text lines as printed, a header comment with the expected total, lines count and expected reason codes (empty = sure). Boxes for the text rung come from a small helper that lays lines out at fixed heights. **Tests:** `NumbersTests`, `LinesTests`, `ReceiptParserCorpusTests` (theory over the corpus), `SureChecksTests` (each code alone), `ReadQueueTests` (lease expiry counts an attempt, stale lease cannot write, stale version keeps only read_runs, one live job, 3 attempts), `LogTests` (a run logs no line text or amount).
+
+**How the chief checks:** the check green; the corpus results; a made-up digital PDF through the worker in the running app; the list's reading state and the reasons on Beleg at 375 and 1440 px, light and dark.
