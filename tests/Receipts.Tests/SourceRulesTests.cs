@@ -38,11 +38,13 @@ public class SourceRulesTests
         return Encoding.ASCII.GetBytes(sb.ToString());
     }
 
+    private static int? Pages(byte[] bytes) => Base.Ocr.PdfPages.Count(new MemoryStream(bytes), CancellationToken.None) is { Error: null } r ? r.Value : null;
+
     private static string? Judge(byte[] bytes)
     {
         var head = bytes.AsSpan(0, Math.Min(bytes.Length, 512));
         var image = ImageHeader.Read(bytes);
-        int? pages = head.StartsWith("%PDF-"u8) ? PdfPages.Count(new MemoryStream(bytes), CancellationToken.None) : null;
+        int? pages = head.StartsWith("%PDF-"u8) ? Pages(bytes) : null;
         return SourceRules.Refuse(head, bytes.Length, pages, image);
     }
 
@@ -80,7 +82,7 @@ public class SourceRulesTests
     {
         Assert.Null(Judge(Pdf(10)));
         Assert.Equal("receipts.too_many_pages", Judge(Pdf(11)));
-        Assert.Equal(1, PdfPages.Count(new MemoryStream(Pdf(1)), CancellationToken.None));
+        Assert.Equal(1, Pages(Pdf(1)));
     }
 
     [Fact]
@@ -99,6 +101,6 @@ public class SourceRulesTests
     {
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        Assert.Throws<OperationCanceledException>(() => PdfPages.Count(new MemoryStream(Pdf(3)), cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => Base.Ocr.PdfPages.Count(new MemoryStream(Pdf(3)), cancelled.Token));
     }
 }

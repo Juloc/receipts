@@ -11,7 +11,7 @@
 ## Branches
 
 - `dev`: milestone 1a and the pure reading logic.
-- `m1bc` (pushed, 3 commits): photos and files, capture page, originals on Beleg, delete with files. **Not compiled** after the builder's last fixes. Teilen and the share target not built (base parts). Own PDF page counter must be replaced by base's `PdfPages.Count` (dev.4) before the merge.
+- `m1bc` (pushed, 3 commits): photos and files, capture page, originals on Beleg, delete with files. `dev` merged in, PdfPages from base (build result: see 1b section). Teilen and the share target not built (base parts).
 - `fix-reading` (pushed): WIP commit 4f8a045 with R1-R4, R7, R12 of the fix list, not compiled; R5-R18 not done. Brief: [reviews/2026-12-13-FIXES.md](reviews/2026-12-13-FIXES.md) "Reading".
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
 - Order: fix-reading (on top of `dev`); m1bc (PdfPages from base, merge `dev` in); page fixes P1 to P22 after m1bc; then AI tools, milestone 3. Open for the owner: a "Bestätigt" chip on the list (B4), the chip count (P11).
@@ -21,7 +21,7 @@
 - Photos and files: "Foto"/"Datei" on the list post to `/new/upload` (an empty receipt in state `reading`), `/capture/{id}` uses base's `FileDrop` and upload door (owner key `receipt:<id>`); `ReceiptFiles` (an `IFileObserver`) makes the stored file a source; "Fertig" (`FinishCapture`) judges every source by its bytes (`SourceRules`: kind, HEIC, 40 megapixels, 10 PDF pages, 60 s). `ReceiptFileAccess` lets a person who may see the receipt read its files.
 - **Not built, by the owner's rule (no stopgaps): the share target** (base builds it) **and Teilen** (the dialog, `ShareReceipt`, "von <Name>" in the list). Teilen needs two base parts: a read of the household's people (name and id of the other active people) for a member, since `ListPeople` is the administrator's, and the sharer's name for a shared receipt. A shared receipt that exists (a `receipt_shares` row) is already read-only for the other person, with its originals readable through `ReceiptFileAccess`; the tests make the row by SQL.
 - The reading queue is milestone 2: `FinishCapture` has the marked line `// M2: enqueue the first reading job here`. A receipt in `reading` is also one whose capture is still open.
-- A PDF's pages are counted from its bytes (no package); PdfPig in milestone 2 reads them for real.
+- A PDF's pages are counted by base's `Base.Ocr.PdfPages.Count` (project reference to `base/src/Base.Ocr`, base 2.0.1-dev.7 plus sync-ocr-module from `--head`; sync again from tag v2.0.1-dev.9). The own counter is deleted. `dev` is merged into `m1bc`. Build and tests of this state: see the PR or the last commit message (WIP when not green).
 
 
 ## Waiting for base (asked 2026-12-13)

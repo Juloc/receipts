@@ -4,7 +4,7 @@ namespace Receipts.Receipts;
 
 /// <summary>
 /// What a stored original may be (ARCHITECTURE 1, untrusted bytes), as pure rules: the kind comes from the first bytes only (base's <see cref="FileKinds.Sniff"/>), HEIC is refused in words, a picture of more than 40 megapixels is refused from its
-/// header before anything decodes it, a PDF has at most 10 pages. The readers of the header and of the pages are <see cref="ImageHeader"/> and <see cref="PdfPages"/>; this class only judges what they found.
+/// header before anything decodes it, a PDF has at most 10 pages. The readers of the header and of the pages are <see cref="ImageHeader"/> and <see cref="Base.Ocr.PdfPages"/>; this class only judges what they found.
 /// </summary>
 public static class SourceRules
 {
