@@ -20,3 +20,7 @@
 .rline-grid > * { min-width: 0; }
 @media (min-width: 560px) { .rline-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .rline.removed .field:not(:last-child), .rline.removed .rline-grid { opacity: 0.45; text-decoration: line-through; }
+/* the originals of a receipt (photos and PDF links) in the left pane: as wide as the pane, never wider; the tall ones scroll with the page */
+.originals { display: flex; flex-direction: column; gap: var(--s3); }
+.originals a { display: block; }
+.originals .original { display: block; width: 100%; height: auto; border-radius: var(--r-m); }

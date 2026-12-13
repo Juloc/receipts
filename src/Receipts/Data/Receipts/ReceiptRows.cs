@@ -27,7 +27,7 @@ public sealed record ReceiptLineRow(int Position, string Kind, string Name, deci
 public sealed record ReceiptView(
     Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, string Payment, string Source,
     decimal? AcceptedDifference, bool DifferenceAccepted, bool CanWrite, bool Shared, DateTimeOffset CreatedAt,
-    IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums);
+    IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums, IReadOnlyList<SourceRow> Sources);
 
 /// <summary>One line of the form as it was typed: the texts are read by the service (R1). <paramref name="Index"/> is the number the form gave the line; it names the wrong field.</summary>
 public sealed record LineInput(int Index, string Kind, string Name, string Quantity, string UnitPrice, string Amount);
@@ -37,3 +37,18 @@ public sealed record SaveReceiptInput(Guid Id, int Version, string Shop, string 
 
 /// <summary>A receipt and the version the person saw: a step on the sums (accept, confirm) refuses when somebody changed it since.</summary>
 public sealed record ReceiptAt(Guid Id, int Version);
+
+/// <summary>One original of a receipt, in order: the stored file it is, its kind, its name, and (while the receipt is being read) whether it is the first.</summary>
+public sealed record SourceRow(Guid Id, Guid FileId, int Position, string Name, string MediaType);
+
+/// <summary>A file the person put on a receipt that did not become a source: the same bytes are already a source (of this receipt or another one, <paramref name="Other"/>).</summary>
+public sealed record StrayFile(Guid FileId, string Name, Guid? Other);
+
+/// <summary>What the capture page shows: the receipt being filled with photos, its sources in order, and the files that were not taken because they were there already.</summary>
+public sealed record CaptureView(Guid Id, string State, IReadOnlyList<SourceRow> Sources, IReadOnlyList<StrayFile> Strays);
+
+/// <summary>A source of a receipt, for a step on it (remove, move to the front).</summary>
+public sealed record SourceAt(Guid Receipt, Guid Source);
+
+/// <summary>What "Fertig" found: how many originals stay, and the code of the first one that was refused and removed (null: none).</summary>
+public sealed record FinishResult(int Kept, string? Refused);

@@ -62,6 +62,9 @@ public static class ReceiptsHost
         if (args.Contains(DeskDemoFlag))
             definition = definition with { Desk = new Base.Web.Desk.DeskOptions { Apps = _ => [new("todo", "Todo", "/icon.svg", "/", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/", Symbol: "school")] } };
         builder.AddBase(definition);
+        // the originals of a receipt: base's file part stores them; these two make them sources of the receipt and let a person who may see the receipt read them (FILE-03, DATA-03)
+        builder.Services.AddSingleton<Base.Web.Files.IFileObserver, global::Receipts.Receipts.ReceiptFiles>();
+        builder.Services.AddSingleton<Base.Web.Files.IFileAccess, global::Receipts.Receipts.ReceiptFileAccess>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

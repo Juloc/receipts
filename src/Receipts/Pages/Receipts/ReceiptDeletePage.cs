@@ -15,6 +15,8 @@ public sealed class ReceiptDeletePage(ReadReceipt read, DeleteReceipt delete) : 
     {
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
+        // the delete is the owner's alone: a receipt shared with the person is not theirs to delete, and its dialog is 404 for them
+        if (result.Value.Shared) { c.Fail(Base.Core.Error.NotFound()); return; }
         _receipt = result.Value;
     }
 

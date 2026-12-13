@@ -6,7 +6,7 @@ namespace Receipts.Receipts;
 
 /// <summary>
 /// Belege A: the receipts by day. A search, the month stepper and the state chips make the address (so a reload shows the same); the receipts of the person (their own and the shared ones) stand in cards by day, each day with its sum, newest
-/// day first. One service call, one trip (the day sums come with the rows). A row opens the receipt; "Von Hand" starts an empty one. Photos and files (slice 1b) are not offered yet.
+/// day first. One service call, one trip (the day sums come with the rows). A row opens the receipt; "Von Hand" starts an empty one.
 /// </summary>
 [Page("/", "receipts.read")]
 public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider clock) : Page
@@ -80,7 +80,11 @@ public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider cl
             Earlier = _list.Rows.Next is { } next ? new DayMore(Address(_state, next)) : null,
             Empty = empty,
         });
-        // "Von Hand" is the primary step; "Foto" and "Datei" come with slice 1b
-        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/r/new", "receipts.by_hand", ButtonKind.Primary) { IconName = Ic.Plus }));
+        // "Foto" is the primary step, then "Datei" and "Von Hand"; the first two post to /new/upload (an empty receipt that is being read, then its capture page)
+        if (_canWrite)
+            page.Add(new ActionBar(null, null,
+                new PostButton("/new/upload", "receipts.photo") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Image, Fields = [("m", "photo")] },
+                new PostButton("/new/upload", "receipts.file") { Kind = ButtonKind.Outline, Mini = false, IconName = "upload", Fields = [("m", "file")] },
+                new LinkButton("/r/new", "receipts.by_hand", ButtonKind.Outline) { IconName = Ic.Plus }));
     }
 }
