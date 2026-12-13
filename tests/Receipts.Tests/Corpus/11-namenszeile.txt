@@ -1,0 +1,23 @@
+# name line, then quantity line with the amount
+# total: 5.51
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+BANANEN
+  0,734 kg x 2,49  1,83 B
+MILCH 1,5%                      1,19 B
+BROT KORN                       2,49 B
+----------------------------------------
+SUMME                   EUR     5,51
+Gegeben Karte                   5,51
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     5,15   0,36     5,51
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

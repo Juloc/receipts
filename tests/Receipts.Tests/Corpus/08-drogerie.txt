@@ -1,0 +1,22 @@
+# drugstore, all 19%
+# total: 6.15
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Beispiel Drogerie
+Probestrasse 3
+12345 Beispielstadt
+UID Nr.: DE000000002
+----------------------------------------
+SHAMPOO 250ML                   2,95 A
+ZAHNPASTA                       1,45 A
+DUSCHGEL                        1,75 A
+----------------------------------------
+SUMME                   EUR     6,15
+Gegeben Karte                   6,15
+Steuer %   Netto  Steuer  Brutto
+A 19,0%     5,17   0,98     6,15
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

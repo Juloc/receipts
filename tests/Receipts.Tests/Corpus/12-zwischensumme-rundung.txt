@@ -1,0 +1,24 @@
+# subtotal line and cash rounding; the paid amount is the cross-check
+# total: 13.35
+# upload: 2026-12-13
+# rung: text
+# lines: 4
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+KAFFEE                          4,99 A
+MILCH 1,5%                      1,19 B
+BROT KORN                       2,49 B
+OLIVENOEL                       4,70 B
+Zwischensumme                  13,37
+----------------------------------------
+Rundung                        -0,02
+SUMME                   EUR    13,35
+Gegeben Bar                    20,00
+Rueckgeld                       6,65
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

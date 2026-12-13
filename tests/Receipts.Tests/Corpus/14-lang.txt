@@ -1,0 +1,35 @@
+# fifteen items
+# total: 59.40
+# upload: 2026-12-13
+# rung: text
+# lines: 15
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+ARTIKEL 01                      1,37 B
+ARTIKEL 02                      1,74 A
+ARTIKEL 03                      2,11 B
+ARTIKEL 04                      2,48 A
+ARTIKEL 05                      2,85 B
+ARTIKEL 06                      3,22 A
+ARTIKEL 07                      3,59 B
+ARTIKEL 08                      3,96 A
+ARTIKEL 09                      4,33 B
+ARTIKEL 10                      4,70 A
+ARTIKEL 11                      5,07 B
+ARTIKEL 12                      5,44 A
+ARTIKEL 13                      5,81 B
+ARTIKEL 14                      6,18 A
+ARTIKEL 15                      6,55 B
+----------------------------------------
+SUMME                   EUR    59,40
+Gegeben Karte                  59,40
+Steuer %   Netto  Steuer  Brutto
+A 19,0%    23,29   4,43    27,72
+B  7,0%    29,61   2,07    31,68
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf
