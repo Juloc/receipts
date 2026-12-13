@@ -96,3 +96,13 @@ err.receipt.not_ready = Der Beleg kann noch nicht bestätigt werden: Es fehlt et
 # die Werkzeuge der KI-Seite (TOOL-03)
 aitool.read_receipts.title = Belege lesen
 aitool.read_receipt.title = Einen Beleg lesen
+reason.sum_mismatch = Die Positionen ergeben nicht die Summe auf dem Bon.
+reason.no_cross_check = Weder die Steuertabelle noch der bezahlte Betrag bestätigen die Summe.
+reason.too_few_lines = Es wurden weniger als zwei Positionen gelesen.
+reason.unclassified = Mindestens eine Zeile im Bon konnte nicht zugeordnet werden.
+reason.shop_unknown = Der Laden ist noch nicht bekannt.
+reason.day_out_of_range = Der Tag auf dem Bon liegt nicht in den letzten 60 Tagen.
+reason.low_confidence = Eine Zahl wurde unsicher gelesen.
+reason.digit_repaired = Eine Ziffer wurde aus einem Buchstaben erraten.
+reason.maybe_duplicate = Vielleicht doppelt.
+reason.duplicate_of = Zum anderen Beleg

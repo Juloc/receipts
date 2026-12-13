@@ -96,3 +96,13 @@ err.receipt.not_ready = The receipt cannot be confirmed yet: something is missin
 # the tools of the AI page (TOOL-03)
 aitool.read_receipts.title = Read receipts
 aitool.read_receipt.title = Read one receipt
+reason.sum_mismatch = The lines do not add up to the total on the receipt.
+reason.no_cross_check = Neither the tax table nor the amount paid confirms the total.
+reason.too_few_lines = Fewer than two lines were read.
+reason.unclassified = At least one line of the receipt could not be placed.
+reason.shop_unknown = The shop is not known yet.
+reason.day_out_of_range = The day on the receipt is not within the last 60 days.
+reason.low_confidence = A number was read with low confidence.
+reason.digit_repaired = A digit was guessed from a letter.
+reason.maybe_duplicate = Maybe a duplicate.
+reason.duplicate_of = To the other receipt

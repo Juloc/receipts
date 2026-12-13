@@ -47,4 +47,17 @@ internal static class ReceiptStore
     /// <summary>True while an accepted difference still counts: it is the difference there is, and the money has not changed since (R4).</summary>
     public static bool Accepted(LockedReceipt r, SumsResult sums, byte[] fingerprint) =>
         r.Accepted is { } a && sums.Difference is { } d && a == d && r.Fingerprint is { } f && f.AsSpan().SequenceEqual(fingerprint);
+
+    /// <summary>
+    /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show. The caller has locked the row and checked the sums. Returns the new version.
+    /// </summary>
+    public static async ValueTask<int> ConfirmAsync(SqlTx tx, Guid id, LockedReceipt row, SumsResult sums, byte[] fingerprint, string by, DateTimeOffset now, CancellationToken ct)
+    {
+        var version = row.Version + 1;
+        await tx.ExecAsync("""
+            update receipts set state = 'confirmed', confirmed_by = $7, confirmed_at = $3, fingerprint = $4, reasons = $5, version = $6, updated_at = $3
+            where id = $1 and user_id = $2
+            """, ct, id, row.Owner, now, fingerprint, sums.Reasons.ToArray(), version, by);
+        return version;
+    }
 }

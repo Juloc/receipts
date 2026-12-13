@@ -23,11 +23,12 @@ public sealed record ReceiptList(Page<ReceiptListRow> Rows);
 
 public sealed record ReceiptLineRow(int Position, string Kind, string Name, decimal Quantity, string? Unit, decimal? UnitPrice, decimal Amount, string Origin);
 
-/// <summary>A receipt for the editor: its head, its lines in order, the sums with the reasons, and what the person may do with it.</summary>
+/// <summary>A receipt for the editor: its head, its lines in order, the sums with the reasons, and what the person may do with it. <paramref name="Waiting"/> are the reason codes the reading stored (the checks of milestone 2); <paramref name="DuplicateOf"/> is the receipt it may duplicate.</summary>
 public sealed record ReceiptView(
     Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, string Payment, string Source,
     decimal? AcceptedDifference, bool DifferenceAccepted, bool CanWrite, bool Shared, DateTimeOffset CreatedAt,
-    IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums);
+    IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums,
+    IReadOnlyList<string>? Waiting = null, Guid? DuplicateOf = null);
 
 /// <summary>One line of the form as it was typed: the texts are read by the service (R1). <paramref name="Index"/> is the number the form gave the line; it names the wrong field.</summary>
 public sealed record LineInput(int Index, string Kind, string Name, string Quantity, string UnitPrice, string Amount);
