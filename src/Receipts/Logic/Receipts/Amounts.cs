@@ -36,7 +36,7 @@ public static class Amounts
         var fraction = markAt >= 0 ? body[(markAt + 1)..] : "";
         if (markAt >= 0 && (fraction.Length is 0 || fraction.Length > decimals || whole.Contains(',') || whole.Contains('.'))) return null;
         if (whole.Length is 0 || whole.Length > maxWhole || !whole.All(char.IsAsciiDigit) || !fraction.All(char.IsAsciiDigit)) return null;
-        return Build(whole, fraction, negative, decimal.Parse(new string('9', maxWhole), CultureInfo.InvariantCulture));
+        return Build(whole, fraction, negative, decimal.Parse(new string('9', maxWhole) + "." + new string('9', decimals), CultureInfo.InvariantCulture));
     }
 
     private static bool Split(string? text, out bool negative, out string body)
