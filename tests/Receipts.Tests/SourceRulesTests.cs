@@ -31,14 +31,16 @@ public class SourceRulesTests
 
     private static byte[] Heic() => [0, 0, 0, 0x18, .. "ftypheic"u8.ToArray(), 0, 0, 0, 0, .. "mif1heic"u8.ToArray()];
 
+    // a real PDF made by PdfPig, which base's counter opens too
     private static byte[] Pdf(int pages)
     {
-        var sb = new StringBuilder("%PDF-1.4\n1 0 obj\n<< /Type /Pages /Count " + pages + " >>\nendobj\n");
-        for (var i = 0; i < pages; i++) sb.Append(i % 2 == 0 ? $"{i + 2} 0 obj\n<< /Type /Page /Parent 1 0 R >>\nendobj\n" : $"{i + 2} 0 obj\n<< /Type\n/Page /Parent 1 0 R >>\nendobj\n");
-        return Encoding.ASCII.GetBytes(sb.ToString());
+        var b = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var font = b.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        for (var i = 0; i < pages; i++) b.AddPage(UglyToad.PdfPig.Content.PageSize.A4).AddText("page " + (i + 1), 12, new UglyToad.PdfPig.Core.PdfPoint(25, 700), font);
+        return b.Build();
     }
 
-    private static int? Pages(byte[] bytes) => Base.Ocr.PdfPages.Count(new MemoryStream(bytes), CancellationToken.None) is { Error: null } r ? r.Value : null;
+    private static int? Pages(byte[] bytes) => SourceRules.CountPages(new MemoryStream(bytes), CancellationToken.None);
 
     private static string? Judge(byte[] bytes)
     {

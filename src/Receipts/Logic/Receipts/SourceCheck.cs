@@ -21,7 +21,7 @@ internal static class SourceCheck
             var kind = FileKinds.Sniff(head[..Math.Min(length, FileKinds.HeadBytes)]);
             (int, int)? image = kind is "image/jpeg" or "image/png" or "image/webp" ? ImageHeader.Read(head) : null;
             int? pages = null;
-            if (kind == "application/pdf") { stream.Position = 0; pages = Base.Ocr.PdfPages.Count(stream, ct) is { Error: null } counted ? counted.Value : null; }
+            if (kind == "application/pdf") { stream.Position = 0; pages = SourceRules.CountPages(stream, ct); }
             return SourceRules.Refuse(head[..Math.Min(length, FileKinds.HeadBytes)], size, pages, image);
         }
         catch (IOException) { return SourceRules.BadKind; }

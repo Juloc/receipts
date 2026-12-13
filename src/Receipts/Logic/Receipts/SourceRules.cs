@@ -13,6 +13,13 @@ public static class SourceRules
 
     public const string Heic = "receipts.heic", TooLarge = "receipts.too_large", TooManyPages = "receipts.too_many_pages", BadKind = "receipts.bad_kind";
 
+    /// <summary>The pages of a PDF by base's counter (<see cref="Base.Ocr.PdfPages"/>), asked with the limit: a PDF over it gives <c>MaxPdfPages + 1</c>; null when the PDF cannot be read at all.</summary>
+    public static int? CountPages(Stream pdf, CancellationToken ct)
+    {
+        var r = Base.Ocr.PdfPages.Count(pdf, ct, MaxPdfPages);
+        return r.Error is null ? r.Value : r.Error.Code == "ocr_too_many_pages" ? MaxPdfPages + 1 : null;
+    }
+
     /// <summary>True for the head of a HEIC or HEIF picture (a phone's own format): the box <c>ftyp</c> with the brand <c>heic</c>, <c>heix</c> or <c>mif1</c>.</summary>
     public static bool IsHeic(ReadOnlySpan<byte> head) =>
         head.Length >= 12 && head.Slice(4, 4).SequenceEqual("ftyp"u8) && (head.Slice(8, 4).SequenceEqual("heic"u8) || head.Slice(8, 4).SequenceEqual("heix"u8) || head.Slice(8, 4).SequenceEqual("mif1"u8));
