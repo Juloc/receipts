@@ -4,6 +4,10 @@
 # rung: text
 # lines: 3
 # reasons: sum_mismatch,no_cross_check,unclassified
+# shop: markt
+# day: 2026-12-13
+# paid: none
+# items: item:1.19 item:2.49 item:3.68
 Muster-Markt GmbH
 Beispielweg 12
 12345 Beispielstadt

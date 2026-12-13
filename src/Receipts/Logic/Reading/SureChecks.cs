@@ -1,3 +1,4 @@
+using Receipts.Receipts;
 namespace Receipts.Reading;
 
 /// <summary>The rungs of the reading ladder (ARCHITECTURE section 3) that the checks tell apart.</summary>
@@ -49,14 +50,17 @@ public static class SureChecks
 
     public static bool MayAutoConfirm(IReadOnlyList<string> reasons, CheckContext c) => reasons.Count == 0 && (c.Rung == Rungs.Text || c.ShopHasProfile && c.Rung is not (Rungs.AiText or Rungs.AiImage));
 
-    /// <summary>Σ lines + rounding = total exactly; with a printed subtotal, it must be the sum of the items or of all lines (a subtotal before or after the discounts).</summary>
+    /// <summary>
+    /// One reconciliation (R16): <see cref="Sums.Of"/> says whether lines + rounding = total, exactly. With a printed subtotal, the equation of the spec is subtotal - discounts + deposits + rounding = total:
+    /// the subtotal is the sum of the items, or of the items and the discounts (before the deposits), or with the deposits too, or of all lines (R14).
+    /// </summary>
     private static bool SumsAgree(ParsedReceipt p)
     {
-        if (p.Total is not { } total || p.Lines.Count == 0) return false;
-        var all = p.Lines.Sum(l => l.Amount);
-        if (all + (p.Rounding ?? 0m) != total) return false;
-        if (p.Subtotal is { } sub && sub != all && sub != p.Lines.Where(l => l.Kind == "item").Sum(l => l.Amount)) return false;
-        return true;
+        var sums = Sums.Of(p.Lines.Select(l => new SumLine(l.Kind, l.Quantity ?? 1m, l.Amount)).ToList(), p.Total, p.Subtotal, p.Rounding);
+        if (p.Total is null || p.Lines.Count == 0 || sums.Difference != 0m) return false;
+        if (p.Subtotal is not { } sub) return true;
+        decimal Of(params string[] kinds) => p.Lines.Where(l => kinds.Contains(l.Kind)).Sum(l => l.Amount);
+        return sub == Of("item") || sub == Of("item", "discount") || sub == Of("item", "discount", "deposit") || sub == sums.LineTotal;
     }
 
     /// <summary>Net + tax = gross in every row and Σ gross = total.</summary>

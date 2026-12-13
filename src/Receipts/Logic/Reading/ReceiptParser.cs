@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Receipts.Receipts;
 
 namespace Receipts.Reading;
 
@@ -27,14 +28,14 @@ public sealed record ShopSign(Guid ShopId, string Kind, string ValueNorm);
 /// </summary>
 public static partial class ReceiptParser
 {
-    private const string Money = @"(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+[.,]\d{2})";
-    private const string Digit = @"[\dOolISB]";
+    private const string Money = @"(?:[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{2}|[0-9]+[.,][0-9]{2})";
+    private const string Digit = @"[0-9OolISB]";
 
     /// <summary>A price at the end of a line: digits, the decimal mark and two digits (letters that look like digits allowed: those are repairs), an optional minus after it, an optional tax letter.</summary>
-    [GeneratedRegex(@"^(?<name>.*?)\s*(?<![\w.,])(?<amt>-?\d" + Digit + @"*(?:[.,]\d{3})*[.,]" + Digit + @"{2}-?)(?![\w.,])(?:\s+(?<tax>[A-Z]))?\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<name>.*?)\s*(?<![\w.,])(?<amt>(?:-\s?)?[0-9]" + Digit + @"*(?:[.,][0-9]{3})*[.,]" + Digit + @"{2}-?)(?![\w.,])(?:\s+(?<tax>[A-Z1-9])|\s*(?<tax>\*))?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex PriceTail();
 
-    [GeneratedRegex(@"^(?<q>\d+(?:[.,]\d{1,3})?)\s*(?<u>kg|g|l|ml|stk|st)?\s*[xX*]\s*(?<p>\d+[.,]\d{1,4})\s*(?:EUR|€)?\s*(?:/\s*(?:kg|g|l|ml|stk|st)\.?)?(?:\s+(?<amt>-?\d+[.,]\d{2}-?)(?:\s+(?<tax>[A-Z]))?)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^" + Numbers.QuantityCore + @"\s*(?:[xX*]|à)\s*(?<p>[0-9]+[.,][0-9]{1,4})\s*(?:EUR|€)?\s*(?:/\s*(?:kg|g|l|ml|stk|stück|stueck|st)\.?)?(?:\s+(?<amt>-?[0-9]+[.,][0-9]{2}-?)(?:\s+(?<tax>[A-Z1-9]|\*))?)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuantityLine();
 
     [GeneratedRegex(@"^(summe|zu zahlen|total|gesamt|gesamtsumme|gesamtbetrag|endbetrag)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -53,31 +54,36 @@ public static partial class ReceiptParser
     [GeneratedRegex(@"^((einweg|mehrweg)\s*)?pfand", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DepositWord();
 
-    [GeneratedRegex(@"(rabatt|aktion|coupon|gutschein|preisvorteil|ermäßigung|nachlass|sparpreis|preisnachlass)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>A discount word as the whole name (R6): "RABATT", "COUPON 5%". "AKTION KAFFEE", "SPARPREIS BUTTER" and "GUTSCHEINKARTE" are items; a negative amount makes a discount whatever the name.</summary>
+    [GeneratedRegex(@"^(rabatt|aktion|coupon|gutschein|preisvorteil|ermäßigung|nachlass|sparpreis|preisnachlass)\b[\s0-9%.,:-]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DiscountWord();
 
-    [GeneratedRegex(@"^(gegeben|bar\b|bargeld|ec\b|ec-karte|karte|kartenzahlung|girocard|visa|mastercard|bezahlt|gezahlt|zahlung|kreditkarte)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(gegeben|bar\b|bargeld|ec\b|ec-karte|karte|kartenzahlung|girocard|visa|mastercard|bezahlt|gezahlt|zahlung|kreditkarte|geg\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PaidWord();
+
+    /// <summary>What was handed over in cash: "Gegeben", "Geg. BAR", "Bar".</summary>
+    [GeneratedRegex(@"^(gegeben|geg\b|bar\b|bargeld)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GivenWord();
 
     [GeneratedRegex(@"^(rückgeld|rueckgeld|wechselgeld)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChangeWord();
 
-    [GeneratedRegex(@"^(?<l>[A-Z])?\s*(?<r>\d{1,2}(?:[.,]\d{1,2})?)\s*%\s+(?<a>" + Money + @")\s+(?<b>" + Money + @")\s+(?<c>" + Money + @")\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<l>[A-Z])?\s*(?<r>[0-9]{1,2}(?:[.,][0-9]{1,2})?)\s*%\s+(?<a>" + Money + @")\s+(?<b>" + Money + @")\s+(?<c>" + Money + @")\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex VatLine();
 
-    [GeneratedRegex(@"(?<!\d)(?<d>\d{2})\.(?<m>\d{2})\.(?<y>\d{4}|\d{2})(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9])(?<d>[0-9]{2})\.(?<m>[0-9]{2})\.(?<y>[0-9]{4}|[0-9]{2})(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex DayText();
 
-    [GeneratedRegex(@"(?<!\d)(?<h>[01]\d|2[0-3]):(?<n>[0-5]\d)(?::[0-5]\d)?(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9])(?<h>[01][0-9]|2[0-3]):(?<n>[0-5][0-9])(?::[0-5][0-9])?(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex TimeText();
 
-    [GeneratedRegex(@"(beleg|bon|kassenbon)[-\s]*(nr|nummer)?\.?\s*:?\s*(?<n>\d{2,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(beleg|bon|kassenbon)[-\s]*(nr|nummer)?\.?\s*:?\s*(?<n>[0-9]{2,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReceiptNoText();
 
-    [GeneratedRegex(@"(?<![\d.,])\d+,\d{2}(?![\d])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9.,])[0-9]+,[0-9]{2}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex CommaAmount();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])DE\s?\d{9}(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])DE\s?[0-9]{9}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex VatId();
 
     /// <summary>The form of a name or an id that signs compare in: lower case letters and digits only.</summary>
@@ -166,10 +172,10 @@ public static partial class ReceiptParser
                 var (net, tax, gross) = a + b == cc ? (a, b, cc) : b + cc == a ? (b, cc, a) : (a, b, cc);
                 vat.Add(new VatRow(v.Groups["l"].Success ? v.Groups["l"].Value[0] : null, rate, net, tax, gross));
             }
-            else if (c.Kind == K.Price && ChangeWord().IsMatch(c.Name)) change ??= c.Amount;
+            else if (c.Kind == K.Price && ChangeWord().IsMatch(c.Name)) change ??= Math.Abs(c.Amount);   // some tills print the change negative
             else if (c.Kind == K.Price && PaidWord().IsMatch(c.Name))
             {
-                if (c.Name.StartsWith("gegeben", StringComparison.OrdinalIgnoreCase) || c.Name.StartsWith("bar", StringComparison.OrdinalIgnoreCase)) given ??= c.Amount;
+                if (GivenWord().IsMatch(c.Name)) given ??= c.Amount;
                 paid ??= c.Amount;
             }
         }
@@ -212,18 +218,18 @@ public static partial class ReceiptParser
         var c = new Cls(line.No - 1, K.Name, text) { Name = text };
         if (!text.Any(char.IsLetterOrDigit)) return new Cls(c.Index, K.Blank, text);   // a rule of dashes
         if (QuantityLine().Match(text) is { Success: true } q && Numbers.TryQuantity(q.Groups["q"].Value + (q.Groups["u"].Success ? " " + q.Groups["u"].Value : ""), out var qty, out var unit)
-            && Numbers.TryAmount(q.Groups["p"].Value, out var unitPrice))
+            && Amounts.ParseSmall(q.Groups["p"].Value, 4) is { } unitPrice)
         {
             var k = new Cls(c.Index, K.Qty, text) { Q = qty, Unit = unit, UnitPrice = unitPrice };
             if (q.Groups["amt"].Success && Numbers.TryAmount(q.Groups["amt"].Value, out var qa)) { k.QtyAmount = qa; k.Tax = q.Groups["tax"].Success ? q.Groups["tax"].Value[0] : null; }
             return k;
         }
-        var noEur = Regex.Replace(text, @"(?<![\w/])(EUR|€)(?![\w/])", " ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var noEur = Regex.Replace(text, @"(?<![A-Za-z/])(EUR|€)(?![\w/])", " ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         noEur = Regex.Replace(noEur, @"\s+", " ").Trim();
         if (PriceTail().Match(noEur) is { Success: true } m)
         {
             var token = m.Groups["amt"].Value;
-            var fixedToken = token.Replace('O', '0').Replace('o', '0').Replace('l', '1').Replace('I', '1').Replace('S', '5').Replace('B', '8');
+            var fixedToken = token.Replace(" ", "").Replace('O', '0').Replace('o', '0').Replace('l', '1').Replace('I', '1').Replace('S', '5').Replace('B', '8');
             var decimalMark = fixedToken.TrimEnd('-')[^3];
             if ((decimalMark == ',' || allowDot) && Numbers.TryAmount(fixedToken, out var amount))
             {

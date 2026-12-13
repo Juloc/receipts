@@ -4,6 +4,10 @@
 # rung: text
 # lines: 3
 # reasons: 
+# shop: baeckerei
+# day: 2026-12-13
+# paid: 8.80
+# items: item:1.80 item:3.80 item:3.20
 Baeckerei Mustermann
 Brotgasse 7
 12345 Beispielstadt

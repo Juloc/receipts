@@ -4,6 +4,10 @@
 # rung: text
 # lines: 15
 # reasons: 
+# shop: markt
+# day: 2026-12-13
+# paid: 59.40
+# items: item:1.37 item:1.74 item:2.11 item:2.48 item:2.85 item:3.22 item:3.59 item:3.96 item:4.33 item:4.70 item:5.07 item:5.44 item:5.81 item:6.18 item:6.55
 Muster-Markt GmbH
 Beispielweg 12
 12345 Beispielstadt

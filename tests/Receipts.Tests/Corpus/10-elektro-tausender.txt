@@ -4,6 +4,10 @@
 # rung: text
 # lines: 3
 # reasons: 
+# shop: elektro
+# day: 2026-12-13
+# paid: 1252.95
+# items: item:12.90 item:1234.56 item:5.49
 Elektro Probe
 Kabelweg 9
 12345 Beispielstadt

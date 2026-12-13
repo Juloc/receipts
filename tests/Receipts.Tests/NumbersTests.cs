@@ -26,8 +26,9 @@ public class NumbersTests
     public void Text_that_is_no_amount_is_refused(string text) => Assert.False(Numbers.TryAmount(text, out _));
 
     [Theory]
-    [InlineData("2 x", "2", null)]
-    [InlineData("2x", "2", null)]
+    [InlineData("2", "2", null)]
+    [InlineData("2 Stück", "2", null)]
+    [InlineData("3 St.", "3", null)]
     [InlineData("0,734 kg", "0.734", "kg")]
     [InlineData("1,500 KG", "1.5", "kg")]
     [InlineData("3 Stk", "3", null)]
@@ -43,4 +44,10 @@ public class NumbersTests
     [InlineData("0 x")]
     [InlineData("1.234.567 kg")]
     public void Text_that_is_no_quantity_is_refused(string text) => Assert.False(Numbers.TryQuantity(text, out _, out _));
+
+    // R18: only ASCII digits are digits of an amount
+    [Theory]
+    [InlineData("١,١٩")]
+    [InlineData("1,١٩")]
+    public void Digits_of_other_scripts_are_no_amount(string text) => Assert.False(Numbers.TryAmount(text, out _));
 }

@@ -4,7 +4,7 @@ using Receipts.Reading;
 namespace Receipts.Tests;
 
 /// <summary>One made-up receipt of the corpus: the text lines as printed and what the header comment says it must give.</summary>
-internal sealed record CorpusReceipt(string Name, string Text, decimal? Total, int LineCount, string[] Reasons, DateOnly Upload, string Rung, float Confidence, bool Duplicate)
+internal sealed record CorpusReceipt(string Name, string Text, decimal? Total, int LineCount, string[] Reasons, DateOnly Upload, string Rung, float Confidence, bool Duplicate, string Shop, DateOnly? Day, decimal? Paid, string Items)
 {
     public static readonly Guid Markt = Guid.Parse("00000000-0000-0000-0000-000000000001"), Drogerie = Guid.Parse("00000000-0000-0000-0000-000000000002"),
         Baeckerei = Guid.Parse("00000000-0000-0000-0000-000000000003"), Elektro = Guid.Parse("00000000-0000-0000-0000-000000000004");
@@ -34,8 +34,16 @@ internal sealed record CorpusReceipt(string Name, string Text, decimal? Total, i
         return new CorpusReceipt(name, string.Join('\n', body),
             head["total"] == "none" ? null : decimal.Parse(head["total"], CultureInfo.InvariantCulture), int.Parse(head["lines"], CultureInfo.InvariantCulture),
             head["reasons"].Length == 0 ? [] : head["reasons"].Split(','), DateOnly.ParseExact(head["upload"], "yyyy-MM-dd", CultureInfo.InvariantCulture), head["rung"],
-            head.TryGetValue("conf", out var c) ? float.Parse(c, CultureInfo.InvariantCulture) : 1f, head.ContainsKey("dup"));
+            head.TryGetValue("conf", out var c) ? float.Parse(c, CultureInfo.InvariantCulture) : 1f, head.ContainsKey("dup"),
+            head["shop"], head["day"] == "none" ? null : DateOnly.ParseExact(head["day"], "yyyy-MM-dd", CultureInfo.InvariantCulture),
+            head["paid"] == "none" ? null : decimal.Parse(head["paid"], CultureInfo.InvariantCulture), head["items"]);
     }
+
+    /// <summary>The key of the shop in the header: <c>markt</c>, <c>drogerie</c>, <c>baeckerei</c>, <c>elektro</c> or <c>none</c>.</summary>
+    public static string ShopKey(Guid? id) => id == Markt ? "markt" : id == Drogerie ? "drogerie" : id == Baeckerei ? "baeckerei" : id == Elektro ? "elektro" : "none";
+
+    /// <summary>Every line as <c>kind:amount</c>, in order, as the header <c>items</c> lists them.</summary>
+    public static string ItemsOf(ParsedReceipt p) => string.Join(' ', p.Lines.Select(l => $"{l.Kind}:{l.Amount.ToString(CultureInfo.InvariantCulture)}"));
 
     public ParsedReceipt Parse() => ReceiptParser.Parse(ReadLines.FromText(Text, Confidence), Signs);
 
