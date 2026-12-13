@@ -6,7 +6,7 @@ namespace Receipts.Receipts;
 /// <summary>
 /// Saves the head and ALL lines of a receipt in one write. The form carries the version it was made from: a receipt that changed since is the error <c>receipt.changed</c> and nothing is written. The receipt is found and locked
 /// through the caller (their own, or shared with the right to write); every statement then names the owner (DATA-03). A change that alters the fingerprint of the money (R12) takes back what depended on it: an accepted difference, and
-/// a confirmation (the receipt is "to check" again). Every line written here is <c>origin = 'person'</c>. Returns the new version.
+/// a confirmation (the receipt is "to check" again); so does a save that leaves a reason other than a difference (no shop, no day, no total, no lines). Every line written here is <c>origin = 'person'</c>. Returns the new version.
 /// </summary>
 [NoTool("editing a receipt is the person's own step for now (decided with the reading in milestone 2)")]
 public sealed class SaveReceipt(TimeProvider clock) : Service<SaveReceiptInput, int>
@@ -25,7 +25,8 @@ public sealed class SaveReceipt(TimeProvider clock) : Service<SaveReceiptInput, 
         var sums = Sums.Of(money, clean.Total, row.Subtotal, row.Rounding, clean.Shop.Length > 0, clean.Day is not null);
         var print = Fingerprint.Of(clean.Total, clean.Currency, money);
         var moneyChanged = row.Fingerprint is { } old && !old.AsSpan().SequenceEqual(print);
-        var state = row.State == ReceiptStates.Confirmed && moneyChanged ? ReceiptStates.ToCheck : row.State;
+        // a confirmed receipt goes back to "to check" when the money changed, or when the save leaves a reason ConfirmReceipt would refuse (no total, no lines, no shop, no day)
+        var state = row.State == ReceiptStates.Confirmed && (moneyChanged || sums.Reasons.Any(r => r != Reason.SumDiffers)) ? ReceiptStates.ToCheck : row.State;
         var now = clock.GetUtcNow();
 
         await c.Tx.ExecAsync("delete from receipt_lines where receipt_id = $1 and user_id = $2", c.Ct, c.In.Id, row.Owner);

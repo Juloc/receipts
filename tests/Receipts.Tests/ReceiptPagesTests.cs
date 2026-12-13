@@ -107,6 +107,22 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
+    public async Task A_save_that_leaves_a_reason_takes_a_confirmed_receipt_back_to_check()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,00", "2,00", "confirm"))).StatusCode);
+        Assert.Equal("confirmed", await StateOf(kit, id));
+
+        // the money stays, the shop is cleared: ConfirmReceipt would refuse this state, so the receipt is "to check" again
+        var form = Form(await VersionOf(kit, a, id), "2,00", "2,00");
+        form["shop"] = "";
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, form)).StatusCode);
+        Assert.Equal("to_check", await StateOf(kit, id));
+    }
+
+    [Fact]
     public async Task Another_person_never_sees_changes_or_deletes_a_receipt()
     {
         var (kit, a, b) = await StartAsync();
