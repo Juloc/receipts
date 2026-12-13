@@ -36,6 +36,9 @@ internal sealed class AppKit : IAsyncDisposable
     private readonly string _schema = "t_" + Guid.NewGuid().ToString("N");
     private NpgsqlDataSource _data = null!;
     public WebApplication App { get; private set; } = null!;
+
+    /// <summary>The test database (the schema of this kit), for a test that looks at what a page wrote.</summary>
+    public NpgsqlDataSource Data => _data;
     public HttpClient Client { get; private set; } = null!;
 
     public static async Task<AppKit> StartAsync(bool background = true)

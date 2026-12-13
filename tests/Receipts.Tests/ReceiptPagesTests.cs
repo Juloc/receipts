@@ -1,0 +1,180 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Npgsql;
+
+namespace Receipts.Tests;
+
+/// <summary>
+/// The receipt pages as a browser uses them: a person makes a receipt, saves it, accepts a difference and confirms it; another person never sees or changes it (DATA-03). The pages are asked over HTTP with a session and the form token,
+/// so the guard, the permission and the services are the real ones.
+/// </summary>
+public partial class ReceiptPagesTests
+{
+    [GeneratedRegex("name=\"_token\" value=\"([^\"]+)\"")]
+    private static partial Regex TokenField();
+
+    [GeneratedRegex("name=\"version\" value=\"(\\d+)\"")]
+    private static partial Regex VersionField();
+
+    private sealed record Person(Guid Id, string Cookie);
+
+    private static async Task<(AppKit Kit, Person A, Person B)> StartAsync()
+    {
+        var kit = await AppKit.StartAsync();
+        var a = await kit.AddPersonAsync("Person A", "member");
+        var b = await kit.AddPersonAsync("Person B", "member");
+        return (kit, new Person(a.Id, a.Token), new Person(b.Id, b.Token));
+    }
+
+    private static async Task<string> TokenOf(AppKit kit, Person who)
+    {
+        var page = await kit.Client.SendAsync(kit.Get("/r/new", who.Cookie));
+        return TokenField().Match(await page.Content.ReadAsStringAsync()).Groups[1].Value;
+    }
+
+    private static async Task<HttpResponseMessage> Post(AppKit kit, Person who, string path, Dictionary<string, string> fields)
+    {
+        fields["_token"] = await TokenOf(kit, who);
+        var request = kit.Get(path, who.Cookie);
+        request.Method = HttpMethod.Post;
+        request.Headers.Add("Origin", "http://localhost");
+        request.Content = new FormUrlEncodedContent(fields);
+        return await kit.Client.SendAsync(request);
+    }
+
+    private static async Task<Guid> MakeReceipt(AppKit kit, Person who)
+    {
+        var made = await Post(kit, who, "/r/new", []);
+        Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
+        return Guid.Parse(made.Headers.Location!.OriginalString["/r/".Length..]);
+    }
+
+    private static async Task<int> VersionOf(AppKit kit, Person who, Guid id) =>
+        int.Parse(VersionField().Match(await (await kit.Client.SendAsync(kit.Get("/r/" + id, who.Cookie))).Content.ReadAsStringAsync()).Groups[1].Value);
+
+    /// <summary>The head and one line, as the form posts them; <paramref name="line"/> is the amount of the line, <paramref name="total"/> the total on the receipt.</summary>
+    private static Dictionary<string, string> Form(int version, string total, string line, string act = "save") => new()
+    {
+        ["version"] = version.ToString(), ["act"] = act, ["shop"] = "Frischmarkt Süd", ["day"] = "2026-12-10", ["time"] = "17:42", ["kind"] = "receipt", ["payment"] = "card", ["currency"] = "EUR", ["total"] = total,
+        ["l0_kind"] = "item", ["l0_name"] = "Vollmilch", ["l0_qty"] = "1", ["l0_unit"] = "", ["l0_amount"] = line,
+        ["l1_kind"] = "item", ["l1_name"] = "", ["l1_qty"] = "1", ["l1_unit"] = "", ["l1_amount"] = "",         // a spare line nobody filled
+    };
+
+    private static async Task<string?> StateOf(AppKit kit, Guid id)
+    {
+        await using var cmd = kit.Data.CreateCommand("select state from receipts where id = $1");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = id });
+        return (string?)await cmd.ExecuteScalarAsync();
+    }
+
+    [Fact]
+    public async Task A_save_with_an_old_version_is_refused_and_writes_nothing()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var version = await VersionOf(kit, a, id);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(version, "2,18", "2,18"))).StatusCode);
+
+        var stale = await Post(kit, a, "/r/" + id, Form(version, "9,99", "9,99"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);          // the page again, with the notice
+        Assert.Contains("inzwischen", await stale.Content.ReadAsStringAsync());
+        await using var cmd = kit.Data.CreateCommand("select total from receipts where id = $1");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = id });
+        Assert.Equal(2.18m, (decimal)(await cmd.ExecuteScalarAsync())!);
+    }
+
+    [Fact]
+    public async Task Confirm_refuses_an_open_difference_and_takes_an_accepted_one()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        // the lines add up to 2,00 and the receipt says 2,40: a difference nobody accepted
+        var open = await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,00", "confirm"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, open.StatusCode);
+        Assert.Equal("to_check", await StateOf(kit, id));
+
+        // accept it (saves what is typed, then accepts), then confirm
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,00", "accept"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,00", "confirm"))).StatusCode);
+        Assert.Equal("confirmed", await StateOf(kit, id));
+
+        // another amount takes the acceptance and the confirmation back
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,10"))).StatusCode);
+        Assert.Equal("to_check", await StateOf(kit, id));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,10", "confirm"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_save_that_leaves_a_reason_takes_a_confirmed_receipt_back_to_check()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,00", "2,00", "confirm"))).StatusCode);
+        Assert.Equal("confirmed", await StateOf(kit, id));
+
+        // the money stays, the shop is cleared: ConfirmReceipt would refuse this state, so the receipt is "to check" again
+        var form = Form(await VersionOf(kit, a, id), "2,00", "2,00");
+        form["shop"] = "";
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, form)).StatusCode);
+        Assert.Equal("to_check", await StateOf(kit, id));
+    }
+
+    [Fact]
+    public async Task A_unit_price_of_nine_whole_digits_is_a_field_error_not_a_server_error()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var form = Form(await VersionOf(kit, a, id), "2,00", "2,00");
+        form["l0_unit"] = "123456789";
+        var answer = await Post(kit, a, "/r/" + id, form);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_confirmed_receipt_cannot_be_confirmed_again_and_takes_no_acceptance()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,00", "accept"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await VersionOf(kit, a, id), "2,40", "2,00", "confirm"))).StatusCode);
+        Assert.Equal("confirmed", await StateOf(kit, id));
+        var version = await VersionOf(kit, a, id);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(kit, a, "/r/" + id, new() { ["version"] = version.ToString(), ["act"] = "confirm" })).StatusCode);       // B6
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(kit, a, "/r/" + id, new() { ["version"] = version.ToString(), ["act"] = "accept" })).StatusCode);        // B7
+        Assert.Equal(version, await VersionOf(kit, a, id));
+        Assert.Equal("confirmed", await StateOf(kit, id));
+    }
+
+    [Fact]
+    public async Task Another_person_never_sees_changes_or_deletes_a_receipt()
+    {
+        var (kit, a, b) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var version = await VersionOf(kit, a, id);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(version, "2,00", "2,00"))).StatusCode);
+        version = await VersionOf(kit, a, id);
+
+        // A's receipt is in A's list, and not in B's
+        Assert.Contains("Frischmarkt", await (await kit.Client.SendAsync(kit.Get("/?kind=month&day=2026-12-01", a.Cookie))).Content.ReadAsStringAsync());
+        Assert.DoesNotContain("Frischmarkt", await (await kit.Client.SendAsync(kit.Get("/?kind=month&day=2026-12-01", b.Cookie))).Content.ReadAsStringAsync());
+
+        // the page, the question before deleting, and every post: not found for B, and nothing changed
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/r/" + id, b.Cookie))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/r/{id}/delete", b.Cookie))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, Form(version, "99,00", "99,00"))).StatusCode);                                       // save
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, new() { ["version"] = version.ToString(), ["act"] = "confirm" })).StatusCode);       // confirm
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, new() { ["version"] = version.ToString(), ["act"] = "accept" })).StatusCode);        // accept
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}/delete", [])).StatusCode);                                                             // delete
+
+        Assert.Equal(version, await VersionOf(kit, a, id));
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/r/{id}/delete", [])).StatusCode);                                                             // the owner can
+        Assert.Null(await StateOf(kit, id));
+    }
+}

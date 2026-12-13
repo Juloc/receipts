@@ -1,0 +1,26 @@
+# supermarket, card, VAT table
+# total: 10.54
+# upload: 2026-12-13
+# rung: text
+# lines: 6
+# reasons: 
+Muster-Markt GmbH
+Beispielweg 12
+12345 Beispielstadt
+UID Nr.: DE000000001
+----------------------------------------
+MILCH 1,5%                      1,19 B
+BROT KORN                       2,49 B
+BUTTER                          1,89 B
+GOUDA SCHEIBEN                  2,29 B
+MINERALWASSER                   0,69 A
+TOMATEN                         1,99 B
+----------------------------------------
+SUMME                   EUR    10,54
+Gegeben Karte                  10,54
+Steuer %   Netto  Steuer  Brutto
+A 19,0%     0,58   0,11     0,69
+B  7,0%     9,21   0,64     9,85
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf

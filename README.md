@@ -1,13 +1,16 @@
 # Belege
 
-Belege is a small self-hosted list of things to remember, for you and the people you invite: on your phone or in any browser.
+Belege keeps your receipts in one place: you enter them, check that the lines add up to the total, confirm them, and find them again by day.
 
 ## What it does
 
-- **Write it down in seconds.** A thing to remember has a title and a note; the list shows the newest first.
-- **Find it again.** Open any entry for its details, change it or delete it.
-- **Share the app safely.** You invite people by a link; everyone signs in with a password and an authenticator app.
+- **Every receipt by day.** The list groups your receipts by day with the sum of each day, and you step through the months.
+- **Check before you trust.** The sums box shows the total on the receipt, the total of the lines and the difference, and says why a receipt still waits.
+- **You decide.** Accept a difference on purpose, then confirm. Change an amount later and the receipt goes back to "to check".
+- **Yours alone.** Nobody else sees your receipts. Sharing with a person comes later.
 - **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
+
+Photos and files, sharing and reading receipts automatically are planned; today you enter a receipt by hand.
 
 ## Install
 

@@ -1,0 +1,23 @@
+# drugstore with a coupon, cash
+# total: 7.90
+# upload: 2026-12-13
+# rung: text
+# lines: 3
+# reasons: 
+Beispiel Drogerie
+Probestrasse 3
+12345 Beispielstadt
+UID Nr.: DE000000002
+----------------------------------------
+SONNENCREME                     8,95 A
+COUPON                         -2,00
+SEIFE                           0,95 A
+----------------------------------------
+SUMME                   EUR     7,90
+Gegeben Bar                    20,00
+Rueckgeld                      12,10
+Steuer %   Netto  Steuer  Brutto
+A 19,0%     6,64   1,26     7,90
+13.12.2026 14:32
+Beleg-Nr. 10234
+Vielen Dank fuer Ihren Einkauf
