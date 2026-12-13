@@ -141,7 +141,7 @@ public static partial class ReceiptParser
                     case K.Total: break;   // the first of two totals that the lines between them explain
                     case K.Subtotal: subtotal ??= c.Amount; break;
                     case K.Rounding: rounding ??= c.Amount; break;
-                    case K.Price when c.Index > firstTotalAt && IsPayment(c): break;   // between two totals: paid, change and VAT rows are no lines
+                    case K.Price when firstTotalAt >= 0 && c.Index > firstTotalAt && IsPayment(c): break;   // between two totals: paid, change and VAT rows are no lines
                     case K.Price:
                         parsed.Add(ToLine(c));
                         break;
@@ -322,7 +322,7 @@ public static partial class ReceiptParser
             foreach (Match d in DayText().Matches(text))
             {
                 var y = int.Parse(d.Groups["y"].Value, CultureInfo.InvariantCulture);
-                if (y < 100) y += 2000;
+                if (d.Groups["y"].Value.Length == 2) y += 2000;
                 if (y >= 1 && int.TryParse(d.Groups["m"].Value, out var mo) && int.TryParse(d.Groups["d"].Value, out var dd) && mo is >= 1 and <= 12 && dd >= 1 && dd <= DateTime.DaysInMonth(y, mo)) dates.Add((i, new DateOnly(y, mo, dd)));
             }
             if (TimeText().Match(text) is { Success: true } t) times.Add((i, new TimeOnly(int.Parse(t.Groups["h"].Value, CultureInfo.InvariantCulture), int.Parse(t.Groups["n"].Value, CultureInfo.InvariantCulture))));
