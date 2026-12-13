@@ -20,6 +20,7 @@ public static class Amounts
         string whole, fraction = "";
         if (markAt >= 0 && body.Length - markAt - 1 is 1 or 2) { whole = body[..markAt]; fraction = body[(markAt + 1)..]; }
         else whole = body;
+        if (fraction.Length > 0 && whole.Contains(body[markAt])) return null;       // one mark for both thousands and decimals: "1.234.56", "1,234,56"
         if (!Digits(whole, out var digits)) return null;
         return Build(digits, fraction, negative, Largest);
     }

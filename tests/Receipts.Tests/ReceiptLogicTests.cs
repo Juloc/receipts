@@ -24,6 +24,8 @@ public class ReceiptLogicTests
     [InlineData("")]
     [InlineData("1.234,567")]
     [InlineData("1.2.3")]
+    [InlineData("1.234.56")]
+    [InlineData("1,234,56")]
     [InlineData("--1")]
     public void Amounts_that_are_no_amount_fail(string text) => Assert.Null(Amounts.Parse(text));
 
