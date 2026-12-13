@@ -1,20 +1,21 @@
 # receipts (Belege): state
 
-**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.6**. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
+**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.6** on `dev`. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
 
 ## Done
 
 - Scope, decisions 1 to 17, inventory, research, architecture draft 2, pages chosen (Belege A, Beleg A): [SCOPE.md](SCOPE.md), [DECISIONS.md](DECISIONS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [PAGES.md](PAGES.md).
 - **Milestone 1a** (receipts by hand, edit, sums box, accept a difference, confirm, delete; B never sees A's) and the **pure part of milestone 2** (`Logic/Reading/`: number parser, `ReceiptParser`, `SureChecks`, one confirm routine, 31 made-up receipts in `tests/Receipts.Tests/Corpus/`), **merged into `dev`** on 2026-12-13 (PR 2; 102 tests green on GitHub; pages looked at in the browser at 1440 px light and 375 px dark), with the backend fixes B1, B3, B4 (filter, no chip), B6, B7, B10, B11, B12b, B13, B14.
+- **Reading fixes R1 to R18** of the 13 Dec review (PR 4, merged 2026-12-13 23:36; 147 tests green on GitHub): the reader can no longer confirm a wrong receipt by itself; decisions 22 (the day rule) and 23 (discount words).
+- Base `sync-base.sh` now copies `Base.Ocr` (built by Belege in base, merged and tagged `v2.0.1-dev.9`).
 - Milestone 0's own probe is dropped: base built `Base.Ocr` (PdfPig + RapidOcrNet), with an idle release of its memory.
 
 ## Branches
 
-- `dev`: milestone 1a and the pure reading logic.
-- `m1bc` (pushed, 3 commits): photos and files, capture page, originals on Beleg, delete with files. **Not compiled** after the builder's last fixes. Teilen and the share target not built (base parts). Own PDF page counter must be replaced by base's `PdfPages.Count` (dev.4) before the merge.
-- `fix-reading` (pushed): WIP commit 4f8a045 with R1-R4, R7, R12 of the fix list, not compiled; R5-R18 not done. Brief: [reviews/2026-12-13-FIXES.md](reviews/2026-12-13-FIXES.md) "Reading".
+- `dev`: milestone 1a, the pure reading logic and the reading fixes.
+- `m1bc`, **PR 3 open**: photos and files, capture page, originals on Beleg, delete with files; uses base's `PdfPages.Count` (Base.Ocr); 112 tests green on GitHub (before PR 4 was merged; GitHub says it merges cleanly). Base in it is 2.0.1-dev.7 plus the sync fix from `--head`. Teilen and the share target not built (base parts).
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
-- Order: fix-reading (on top of `dev`); m1bc (PdfPages from base, merge `dev` in); page fixes P1 to P22 after m1bc; then AI tools, milestone 3. Open for the owner: a "Bestätigt" chip on the list (B4), the chip count (P11).
+- **Next step:** on m1bc, sync base from the tag `v2.0.1-dev.9` (`sync-base.sh --pre`), merge `dev` in, build; look at `/capture/{id}` and Beleg with an original at 375 px and wide; push (PR 3 runs the full tests again); merge PR 3. Then the page fixes P1 to P22 ([reviews/2026-12-13-FIXES.md](reviews/2026-12-13-FIXES.md)), then `receipts_list` (ARCHITECTURE 6a), the AI tools, milestone 3. Open for the owner: a "Bestätigt" chip on the list (B4), the chip count (P11).
 
 ## Waiting for base (asked 2026-12-13)
 
