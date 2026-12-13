@@ -71,7 +71,7 @@ public partial class ReceiptPagesTests
         Assert.DoesNotContain("name=\"shop\"", page);                                         // no form: read-only
         Assert.Contains($"/files/{file}", page);                                              // the original is shown
         Assert.Equal(HttpStatusCode.OK, await Status(kit, b, $"/files/{file}"));              // and opens for B
-        var version = await VersionOf(kit, b, id);
+        var version = await VersionOf(kit, a, id);                                     // B's read-only page has no form and no version
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}", Form(version, "9,99", "9,99"))).StatusCode);       // cannot change
         Assert.Equal(HttpStatusCode.NotFound, await Status(kit, b, $"/capture/{id}"));
         Assert.Equal(HttpStatusCode.NotFound, await Status(kit, b, $"/r/{id}/delete"));
