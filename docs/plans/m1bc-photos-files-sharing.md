@@ -34,3 +34,7 @@ Base 2.0.0 has: the upload door `POST /files/upload` (drawn by `FileDrop(action,
 **Texts:** every new text in `Texts/de.txt` and `en.txt`. **Tests** (in `tests/Receipts.Tests/`): `SourceRulesTests` (each code, a JPEG/PNG/WebP header under and over the limit, a HEIC head, a PDF of 10 and 11 pages); `ReceiptAccessTests` extended: B cannot open `/capture/{id}`, finish, remove a source, download a source file, share or delete A's receipt; after a share B sees it read-only (or can edit with `can_write`); after unsharing 404 again; the files of a deleted receipt are in the bin.
 
 **How the chief checks:** the check green; the pages `/capture/{id}` and `/r/{id}` with photos at 375 and 1440 px, light and dark; a real JPEG from the phone and a PDF through the page.
+
+## Change (owner, 2026-12-13): no stopgaps
+
+The owner forbids stopgaps and copies of base parts. Every "stopgap" above is dropped: the share target, the job queue and the OCR come only from base (asked for: base requests 5, 6, 7 and `Base.Ocr`) and are wired after base tags them. Until then this slice builds only what needs no missing base part.

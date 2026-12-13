@@ -75,3 +75,7 @@ public interface IRung { string Name { get; } Task<RungResult> ReadAsync(RungInp
 ## Change (chief, 2026-12-13, later): base's OCR module
 
 Base builds `Base.Ocr` (v2.0.1-dev.3): `IOcr.ReadAsync(path, mediaType, ct) -> Result<OcrResult(Lines, Engine "pdf_text"|"ocr", Pages)>`, `OcrLine(Text, X0, Y0, X1, Y1, Confidence, Page)`; it does the digital test, PdfPig and RapidOcrNet. So Belege adds **no** OCR package: `Logic/Reading/IOcrSource.cs` copies that shape as a marked stopgap (default: code `ocr_absent`), one rung `ReadRung` stores `text` or `ocr` from `Engine`, a `TextLine` is made from one `OcrLine` (no `Word`, no `Lines.FromWords`). At the base sync the stand-in goes and `Base.Ocr` is referenced. Milestone 0's probe is dropped: base measured about 2 s per 24 MP photo; the quality on real receipts is measured with the app itself.
+
+## Change (owner, 2026-12-13): no stopgaps
+
+The owner forbids stopgaps and copies of base parts. Every "stopgap" above is dropped: the share target, the job queue and the OCR come only from base (asked for: base requests 5, 6, 7 and `Base.Ocr`) and are wired after base tags them. Until then this slice builds only what needs no missing base part.
