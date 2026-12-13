@@ -7,7 +7,7 @@
 - Scope agreed with the owner: [SCOPE.md](SCOPE.md). Decisions: [DECISIONS.md](DECISIONS.md). Stock-taking: [INVENTORY.md](INVENTORY.md). Research: [research/](research/).
 - Architecture draft 2: [ARCHITECTURE.md](ARCHITECTURE.md), with the AI read tool `receipts_list` (section 6a, built after 1a) and base requests 1 to 9.
 - Pages chosen by the owner (Belege A, Beleg A): [PAGES.md](PAGES.md).
-- Repository `Juloc/receipts` (private), branches `main` and `dev` (the generated app), base synced to `2.0.0-dev.71`.
+- Repository `Juloc/receipts` (private), branches `main` and `dev` (the generated app), base synced to `2.0.0-dev.72`.
 
 ## Where it stands
 
