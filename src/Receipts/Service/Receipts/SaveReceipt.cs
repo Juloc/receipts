@@ -9,7 +9,7 @@ namespace Receipts.Receipts;
 /// a confirmation (the receipt is "to check" again); so does a save that leaves a reason other than a difference (no shop, no day, no total, no lines). Every line written here is <c>origin = 'person'</c>. Returns the new version.
 /// </summary>
 [NoTool("editing a receipt is the person's own step for now (decided with the reading in milestone 2)")]
-public sealed class SaveReceipt(TimeProvider clock) : Service<SaveReceiptInput, int>
+public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveReceiptInput, int>
 {
     public override ServiceInfo Info => new(Op.Write, "receipts.write");
 
@@ -47,13 +47,13 @@ public sealed class SaveReceipt(TimeProvider clock) : Service<SaveReceiptInput, 
                 shop_text = case when $3 = coalesce((select name from shops where id = shop_id), shop_text, '') then shop_text else nullif($3, '') end,
                 shop_id = case when $3 = coalesce((select name from shops where id = shop_id), shop_text, '') then shop_id else null end,
                 day = $4, time = $5, kind = $6, payment = $7, currency = $8, total = $9,
-                sort_day = coalesce($4, created_at::date), reasons = $10, version = $11, updated_at = $12, state = $13,
+                sort_day = coalesce($4, (created_at at time zone $15)::date), reasons = $10, version = $11, updated_at = $12, state = $13,
                 accepted_difference = case when $14 then null else accepted_difference end,
                 fingerprint = case when $14 then null else fingerprint end,
                 confirmed_at = case when $13 = 'confirmed' then confirmed_at else null end,
                 confirmed_by = case when $13 = 'confirmed' then confirmed_by else null end
             where id = $1 and user_id = $2
-            """, c.Ct, c.In.Id, row.Owner, clean.Shop, clean.Day, clean.Time, clean.Kind, clean.Payment, clean.Currency, clean.Total, sums.Reasons.ToArray(), version, now, state, moneyChanged);
+            """, c.Ct, c.In.Id, row.Owner, clean.Shop, clean.Day, clean.Time, clean.Kind, clean.Payment, clean.Currency, clean.Total, sums.Reasons.ToArray(), version, now, state, moneyChanged, zones.For(c.Caller).Id);
         return version;
     }
 }
