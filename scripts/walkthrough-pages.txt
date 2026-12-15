@@ -60,5 +60,8 @@
 /capture/00000000-0000-7000-8000-000000000104
 /capture/00000000-0000-7000-8000-000000000104?m=file
 /r/00000000-0000-7000-8000-000000000104
+# the editor with a receipt to check (with "Bestätigen"), and one whose reading failed (P20)
+/r/00000000-0000-7000-8000-000000000103
+/r/00000000-0000-7000-8000-000000000105
 # the receipt another person shared with the first one (read-only)
 /r/00000000-0000-7000-8000-000000000199
