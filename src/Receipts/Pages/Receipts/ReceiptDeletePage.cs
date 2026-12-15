@@ -29,7 +29,22 @@ public sealed class ReceiptDeletePage(ReadReceipt read, DeleteReceipt delete) : 
     public override void Define(PageBody page)
     {
         var r = _receipt!;
-        var name = r.Shop.Length > 0 ? r.Shop : r.Day?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "–";
-        page.Title("receipts.title").AddDialog(new Confirm("receipt.delete_title", "receipt.delete_text", null, null, "common.delete", $"/r/{r.Id}/delete", $"/r/{r.Id}") { IconName = Ic.Trash, TitleValues = [("title", name)] });
+        if (r.Shop.Length > 0)
+        {
+            page.Title("receipts.title").AddDialog(new Confirm("receipt.delete_title", "receipt.delete_text", null, null, "common.delete", $"/r/{r.Id}/delete", $"/r/{r.Id}") { IconName = Ic.Trash, TitleValues = [("title", r.Shop)] });
+            return;
+        }
+        // without a shop the receipt is named by "Beleg ohne Laden" and its day in the language's format (P16): words of the texts, so the question is made of components
+        page.Title("receipts.title").AddDialog(new ConfirmDialog("receipt.delete_title_plain", [new Untitled(r.Day), new Muted("receipt.delete_text")], "common.delete", $"/r/{r.Id}/delete", $"/r/{r.Id}"));
+    }
+
+    private sealed class Untitled(DateOnly? day) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.P); h.Open(Tag.B); h.T("receipt.untitled");
+            if (day is { } d) { h.Text(" · "); h.ShortDate(d); }
+            h.Close(Tag.B); h.Close(Tag.P);
+        }
     }
 }

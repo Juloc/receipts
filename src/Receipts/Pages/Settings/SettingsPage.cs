@@ -14,11 +14,9 @@ namespace Receipts.Settings;
 public sealed class SettingsPage(ReadAiState readAi) : Page
 {
     private AiState _ai = new(false, false, 0, 0);
-    private Caller _caller = null!;
 
     public override async ValueTask Load(PageContext c)
     {
-        _caller = c.Caller!;
         var ai = await c.Run(readAi, default);
         if (!ai.Ok) { c.Fail(ai.Error!); return; }
         _ai = ai.Value;
