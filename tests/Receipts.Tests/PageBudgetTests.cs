@@ -36,7 +36,8 @@ public partial class PageBudgetTests
 
         // the pages of one receipt, asked by the id the seed made: being read, with ten originals (the capture page and the receipt)
         const string Seeded = "00000000-0000-7000-8000-0000000000b1";
-        routes.AddRange([$"/capture/{Seeded}", $"/r/{Seeded}"]);
+        // and the receipt with 300 lines, the most the editor takes (P5)
+        routes.AddRange([$"/capture/{Seeded}", $"/r/{Seeded}", "/r/00000000-0000-7000-8000-0000000000b2"]);
 
         var asked = 0;
         foreach (var route in routes)
