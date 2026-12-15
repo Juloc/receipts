@@ -1,5 +1,5 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
--- Made-up data only (SEC-06). Every list and table is walked with rows in it, one title long enough to wrap on a phone, and notes on some.
+-- Made-up data only (SEC-06). Every list and table is walked with rows in it, and one shop name long enough to wrap on a phone.
 -- Receipts for the walkthrough: the first person has a dozen across this month, in every state, one long shop name that wraps on a phone, lines of every kind, a difference that waits, and one receipt of another person shared with them.
 -- Made-up shops and amounts only (SEC-06).
 insert into receipts (id, user_id, state, source, shop_text, day, time, sort_day, currency, total, payment, reasons, accepted_difference, created_at, updated_at)
@@ -46,7 +46,7 @@ from (values
 cross join (select id from users order by created_at limit 1) as u;
 
 -- What an AI may do without asking, and what it did (1.3, TOOL-03): the history holds five calls of the tool door (a read, a freed write, a write that was done and told and can be undone,
--- one that was undone, and a delete that had to ask). Made-up names and ids; the ids name no entry.
+-- one that was undone, and a delete that had to ask). Made-up names and ids; the ids name no receipt.
 insert into account_audit (at, user_name, event, detail, ip)
 select now() - t.ago, u.name, t.event, t.detail, '192.0.2.10'
 from (select name from users order by created_at limit 1) u,
@@ -64,16 +64,16 @@ update account_audit set detail = 'of=' || (select id from account_audit where e
 insert into notifications (user_id, app, kind, title, body, link, level, created_at, read_at)
 select u.id, t.app, t.kind, t.title, t.body, t.link, t.level, now() - t.ago, t.read_at
 from (select id from users order by created_at limit 1) as u, (values
-  ('receipts', 'item.done', 'One entry ticked off', 'Well done.', '/', 'ok', interval '5 minutes', null::timestamptz),
+  ('receipts', 'receipt.read', 'A receipt was read', 'Bakery Corn is ready to check.', '/?s=to_check', 'ok', interval '5 minutes', null::timestamptz),
   ('receipts', 'backup.late', 'The backup is late', 'It has not run since yesterday evening; a long line so the row has to wrap on a phone and still reads well.', '/settings', 'warn', interval '3 hours', null),
   ('calendar', 'sync.failed', 'The calendar could not be read', 'The address answered with an error.', 'https://calendar.example/status', 'danger', interval '1 day', null),
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
 
--- Files for the file part (decision 407, the pages /files, /files/<id>/share and the list on the first entry): four made-up files, three attached to the first entry, one of the person alone, and one live link. No bytes are on disk for them (a download is not walked); the hashes are filler.
+-- Files for the file part (decision 407, the pages /files, /files/<id>/share and the receipt 0101): four made-up files, three attached to the receipt 0101, one of the person alone, and one live link. No bytes are on disk for them (a download is not walked); the hashes are filler.
 insert into files (id, user_id, owner_key, name, media_type, declared_type, size, sha256, created_at)
 select ('00000000-0000-7000-8000-0000000000f' || n)::uuid, u.id,
-       case when n <= 3 then 'item:00000000-0000-7000-8000-000000000001' else '' end,
+       case when n <= 3 then 'receipt:00000000-0000-7000-8000-000000000101' else '' end,
        (array['receipt-march.pdf', 'photo of the tap.png', 'notes.txt', 'a-file-with-a-rather-long-name-that-has-to-wrap-on-a-phone-because-it-says-more-than-a-name-usually-does.zip'])[n],
        (array['application/pdf', 'image/png', 'text/plain', 'application/zip'])[n],
        (array['application/pdf', 'image/png', 'text/plain', 'application/zip'])[n],

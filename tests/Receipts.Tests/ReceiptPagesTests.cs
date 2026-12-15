@@ -78,10 +78,46 @@ public partial class ReceiptPagesTests
 
         var stale = await Post(kit, a, "/r/" + id, Form(version, "9,99", "9,99"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);          // the page again, with the notice
-        Assert.Contains("inzwischen", await stale.Content.ReadAsStringAsync());
+        var staleHtml = await stale.Content.ReadAsStringAsync();
+        Assert.Contains("Jemand hat den Beleg geändert", staleHtml);
+        Assert.Contains($"href=\"/r/{id}\"", staleHtml);                           // the reload link
+        // P1: the form keeps the version the typed values are based on, so a second save is refused again (it does not overwrite the other change)
+        Assert.Equal(version, int.Parse(VersionField().Match(staleHtml).Groups[1].Value));
+        var again = await Post(kit, a, "/r/" + id, Form(int.Parse(VersionField().Match(staleHtml).Groups[1].Value), "9,99", "9,99"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, again.StatusCode);
         await using var cmd = kit.Data.CreateCommand("select total from receipts where id = $1");
         cmd.Parameters.Add(new NpgsqlParameter { Value = id });
         Assert.Equal(2.18m, (decimal)(await cmd.ExecuteScalarAsync())!);
+    }
+
+    [Fact]
+    public async Task A_person_who_may_only_read_gets_no_form_no_bar_and_no_confirm_notice()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        // a viewer holds receipts.read only; the receipt is their own, so ownership alone must not open the editor (P2, P7)
+        var viewer = await kit.AddPersonAsync("Reader", "viewer");
+        var id = Guid.NewGuid();
+        await using (var cmd = kit.Data.CreateCommand("insert into receipts (id, user_id, state, source, shop_text, day, sort_day, currency, total, reasons, created_at, updated_at) values ($1, $2, 'to_check', 'manual', 'Frischmarkt Süd', current_date, current_date, 'EUR', 2.00, '{}', now(), now())"))
+        {
+            cmd.Parameters.Add(new NpgsqlParameter { Value = id });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = viewer.Id });
+            await cmd.ExecuteNonQueryAsync();
+        }
+        var page = await kit.Client.SendAsync(kit.Get("/r/" + id, viewer.Token));
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("Frischmarkt Süd", html);
+        Assert.DoesNotContain("receipt-form", html);
+        Assert.DoesNotContain("name=\"version\"", html);
+        Assert.DoesNotContain("Bestätigen", html);
+        Assert.DoesNotContain("Du kannst den Beleg", html);
+
+        // the owner with the write permission sees the editor and the bar
+        var owner = await kit.Client.SendAsync(kit.Get("/r/" + await MakeReceipt(kit, a), a.Cookie));
+        var ownerHtml = await owner.Content.ReadAsStringAsync();
+        Assert.Contains("receipt-form", ownerHtml);
+        Assert.Contains("Bestätigen", ownerHtml);
     }
 
     [Fact]

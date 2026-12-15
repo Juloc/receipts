@@ -7,7 +7,7 @@
 - One list and one editor, never two of each (FullWorth's lesson, INVENTORY).
 - Actions in the floating bar at the bottom (base `ActionBar`), not at the top.
 - A receipt being read shows its real step and who reads it ("Text wird erkannt", "KI liest", issue 129); never a fake percent.
-- Money: the amount right-aligned, the currency only when it is not euro.
+- Money: the amount right-aligned; the euro as its sign ("23,47 €", as the drafts show), any other currency as its code (decision 25).
 - Made-up shops and items in every draft (C-06).
 
 ## Milestone 1 pages
@@ -19,7 +19,7 @@ The person's receipts, own and shared, newest first.
 - **Row:** shop (or "Unbekannter Laden"), day, total; second line: number of items, state tag, "geteilt" or the sharer's name, the booking mark (later).
 - **State chips** above: Alle · Zu prüfen (with a count) · Wird gelesen · Fehler. "Zu prüfen" is the place the person works through.
 - **Search** by shop and item; a **period** step (month).
-- **Bar:** "Foto" (primary), "Datei", "Von Hand".
+- **Bar:** "Foto" (primary), "Datei", "Von Hand". On a phone the frame shows "Foto" as the icon beside the title and the other two behind the three dots; the empty list offers "Foto" and "Von Hand" itself.
 - **Drafts:** A · rows by day (Heute, Gestern, with the day's sum), B · a plain explorer table with a side panel showing the receipt, C · tiles with a small picture of the receipt.
 
 ### Beleg (`/r/{id}`)

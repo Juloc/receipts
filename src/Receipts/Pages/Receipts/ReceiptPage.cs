@@ -11,6 +11,8 @@ namespace Receipts.Receipts;
 /// the tab is the address <c>?tab=</c>, so it works without script). Head and lines are ONE form (PAGE-01): a save writes both, a line is removed by its tick, and blank lines are skipped. With script a spare line appears at a click and a ticked line is struck
 /// through. "Bestätigen" and "Differenz akzeptieren" save what is typed first and then take their own step. The sums box shows the saved receipt. A person who may only read sees the receipt without a form. Another person's receipt is 404.
 /// </summary>
+// P5: a receipt may have up to 300 lines (ReceiptInput.MaxLines) and every line is a row of five fields, so the editor with its spare lines writes up to about 1 MB; budget-seed.sql seeds one receipt with 300 lines (b2) so the test measures it.
+[Budget(Kb = 1200)]
 [Page("/r/{id:guid}", "receipts.read", MaxBody = 512 * 1024)]
 public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDifference accept, ConfirmReceipt confirm) : Page
 {
@@ -19,6 +21,9 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
 
     private ReceiptView _v = null!;
     private string _tab = "pos";
+    private bool _mayWrite;                // the permission AND the receipt's own right (owner, or a share with can_write): P2, P7
+    private bool _staleSave;               // the save itself was refused as changed in the meantime: the form keeps the version the typed values are based on (P1)
+    private string _postedVersion = "";
 
     public override async ValueTask Load(PageContext c)
     {
@@ -26,6 +31,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
         _tab = c.Query("tab") == "bon" ? "bon" : "pos";
+        _mayWrite = _v.CanWrite && c.Allows("receipts.write");
     }
 
     // ---- the post: save, then (when asked) accept the difference or confirm ----
@@ -53,11 +59,12 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
     {
         var id = c.RouteGuid("id") ?? Guid.Empty;
         _ = int.TryParse(Field(form, "version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version);
+        _postedVersion = version.ToString(CultureInfo.InvariantCulture);
         // a browser posts the whole form: the head and the lines are saved first, and the step (accept, confirm) works on what was saved. A post of the version alone takes the step on the receipt as it is.
         if (form.GetAll("shop").Count > 0)
         {
             var saved = await c.Run(save, new SaveReceiptInput(id, version, Field(form, "shop"), Field(form, "day"), Field(form, "time"), Field(form, "kind"), Field(form, "payment"), Field(form, "currency"), Field(form, "total"), ReadLines(form)));
-            if (!saved.Ok) return Answer(saved.Error!);
+            if (!saved.Ok) { _staleSave = saved.Error!.Kind == ErrorKind.Conflict && saved.Error.Fields is not { Count: > 0 }; return Answer(saved.Error!); }
             version = saved.Value;
         }
         switch (Field(form, "act"))
@@ -83,7 +90,8 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         public void Write(ref Html h)
         {
             h.Open(Tag.P); h.Class("page-sub"u8);
-            if (v.Day is { } day) { h.ShortDate(day); h.Text(" "); }
+            // one separator between the parts, with and without a time (P13)
+            if (v.Day is { } day) { h.ShortDate(day); h.Text(" · "); }
             if (v.Time is { } time) { h.Text(time.ToString("HH:mm", CultureInfo.InvariantCulture)); h.Text(" · "); }
             Badge.Write(ref h, ReceiptWords.State(v.State), ReceiptWords.BadgeKind(v.State));
             h.Close(Tag.P);
@@ -155,7 +163,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
             new El(Tag.Div, rows.ToArray()).Class("rlines"),
             new AddLineButton());
 
-        return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", v.Version.ToString(CultureInfo.InvariantCulture)),
+        return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", _staleSave ? _postedVersion : v.Version.ToString(CultureInfo.InvariantCulture)),
             // the first button of the form is what Enter sends: a save, never the step of the sums box
             new El(Tag.Div, new Button("common.save") { Name = "act", Value = "save" }).Flag(Attr.Hidden),
             head, lineCard) { Id = FormId };
@@ -182,7 +190,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
             parts.Add(new Notice("warn", [.. notes]));
         }
         else if (v.State == ReceiptStates.Confirmed) parts.Add(new Notice("ok", new T("receipt.is_confirmed")));
-        else parts.Add(new Notice("ok", new T("receipt.ready")));
+        else parts.Add(new Notice("ok", new T(_mayWrite ? "receipt.ready" : "receipt.adds_up")));
         var lines = new List<ValueLine>
         {
             new(new T("receipt.sum_total"), v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")),
@@ -193,17 +201,17 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         if (v.Sums.Reasons.Contains(Reason.SumDiffers))
         {
             if (v.DifferenceAccepted) parts.Add(new Notice("ok", new T("receipt.difference_accepted")));
-            else if (v.CanWrite) parts.Add(new El(Tag.Div, new Button("receipt.accept", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "accept" }));
+            else if (_mayWrite) parts.Add(new El(Tag.Div, new Button("receipt.accept", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "accept" }));
         }
-        if (v.CanWrite) parts.Add(new El(Tag.P, new T("receipt.sums_saved")).Class("muted"));
+        if (_mayWrite) parts.Add(new El(Tag.P, new T("receipt.sums_saved")).Class("muted"));
         return new Card("receipt.sums", [.. parts]);
     }
 
     /// <summary>The originals in order: a picture is drawn from base's download door (<c>/files/id?inline=1</c>, the same rule of who may read), a PDF is a link to it. "Noch kein Bild" only without any source.</summary>
-    private static IComponent Originals(ReceiptView v)
+    private IComponent Originals(ReceiptView v)
     {
         if (v.Sources.Count == 0)
-            return v.CanWrite && !v.Shared && v.State == ReceiptStates.Reading
+            return _mayWrite && !v.Shared && v.State == ReceiptStates.Reading
                 ? new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text", $"/capture/{v.Id:D}", "receipt.add_original")
                 : new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text");
         var parts = new List<IComponent>(v.Sources.Count);
@@ -222,14 +230,15 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         var v = _v;
         if (v.Shop.Length > 0) page.TitleOf(v.Shop); else page.Title("receipt.untitled");
         page.Back("/").Add(new SubLine(v));
+        if (_staleSave) page.Add(new El(Tag.P, new LinkButton("/r/" + v.Id.ToString("D"), "receipt.reload", ButtonKind.Outline) { IconName = Ic.Refresh }));
         page.Add(new El(Tag.Div, new Capsule("receipt.view", new NavLink("?tab=bon", "receipt.tab_bon", _tab == "bon"), new NavLink("?tab=pos", "receipt.tab_pos", _tab == "pos"))).Class("receipt-tabs"));
 
         var bon = new El(Tag.Div, new Card("receipt.bon", Originals(v))).Class("receipt-pane").Class("stack");
-        var main = new El(Tag.Div, v.CanWrite ? EditForm() : ReadOnly(), Sums()).Class("receipt-pane").Class("stack");
+        var main = new El(Tag.Div, _mayWrite ? EditForm() : ReadOnly(), Sums()).Class("receipt-pane").Class("stack");
         if (_tab == "bon") main.Class("off"); else bon.Class("off");
         page.Add(new El(Tag.Div, bon, main).Class("receipt-cols"));
 
-        if (!v.CanWrite) return;
+        if (!_mayWrite) return;
         // Löschen is the owner's alone (a person the receipt is shared with, even with "darf ändern", cannot delete)
         var bar = new List<IComponent>();
         if (!v.Shared)

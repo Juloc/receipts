@@ -63,7 +63,7 @@ public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider cl
         var filtered = _state != "all" || _query.Length > 0;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "receipts.none_title", "receipts.none_text")
-            : new EmptyState(Ic.Inbox, "receipts.empty", _canWrite ? "receipts.empty_text" : "receipts.empty_read_only", _canWrite ? "/r/new" : null, "receipts.by_hand");
+            : Empty();
         page.Add(new DayList<ReceiptListRow>(_list.Rows.Items, static r => r.SortDay, "receipts.list", static (ref Html h, ReceiptListRow r) => { if (r.Shop.Length > 0) h.Text(r.Shop); else h.T("receipts.no_shop"); })
         {
             Today = _today,
@@ -80,11 +80,29 @@ public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider cl
             Earlier = _list.Rows.Next is { } next ? new DayMore(Address(_state, next)) : null,
             Empty = empty,
         });
-        // "Foto" is the primary step, then "Datei" and "Von Hand"; the first two post to /new/upload (an empty receipt that is being read, then its capture page)
+        // "Foto" is the primary step (P23), then "Datei" and "Von Hand". The frame takes the first primary Button or LinkButton of a bar as the page's main action (an icon beside the title on a phone), so the first two are Buttons
+        // that send small forms of their own (a PostButton is no Button for the frame and would stand behind the three dots); they post to /new/upload (an empty receipt that is being read, then its capture page).
         if (_canWrite)
+        {
+            page.Add(new Form("/new/upload", []) { Id = PhotoForm, Layout = "" });
+            page.Add(new Form("/new/upload", []) { Id = FileForm, Layout = "" });
             page.Add(new ActionBar(null, null,
-                new PostButton("/new/upload", "receipts.photo") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Image, Fields = [("m", "photo")] },
-                new PostButton("/new/upload", "receipts.file") { Kind = ButtonKind.Outline, Mini = false, IconName = "upload", Fields = [("m", "file")] },
+                new Button("receipts.photo", ButtonKind.Primary) { FormId = PhotoForm, Name = "m", Value = "photo", IconName = Ic.Image },
+                new Button("receipts.file", ButtonKind.Outline) { FormId = FileForm, Name = "m", Value = "file", IconName = "upload" },
                 new LinkButton("/r/new", "receipts.by_hand", ButtonKind.Outline) { IconName = Ic.Plus }));
+        }
+    }
+
+    private const string PhotoForm = "new-photo", FileForm = "new-file";
+
+    /// <summary>Nothing yet: the first step is "Foto" (primary) and "Von Hand" (PAGES.md), in the empty state itself, so a phone does not need the three dots; a person who may only read has none.</summary>
+    private IComponent Empty()
+    {
+        if (!_canWrite) return new EmptyState(Ic.Inbox, "receipts.empty", "receipts.empty_read_only");
+        return new El(Tag.Div,
+            new EmptyState(Ic.Inbox, "receipts.empty", "receipts.empty_text"),
+            new El(Tag.Div,
+                new PostButton("/new/upload", "receipts.photo") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Image, Fields = [("m", "photo")] },
+                new LinkButton("/r/new", "receipts.by_hand", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster"));
     }
 }
