@@ -125,6 +125,7 @@ capture.same_file = „{name}“ war schon auf einem Beleg und wurde nicht noch 
 capture.same_file_open = Beleg öffnen
 receipt.add_original = Foto oder Datei hinzufügen
 reason.sum_mismatch = Die Positionen ergeben nicht die Summe auf dem Bon.
+reason.total_twice = Der Bon nennt zwei verschiedene Summen.
 reason.no_cross_check = Weder die Steuertabelle noch der bezahlte Betrag bestätigen die Summe.
 reason.too_few_lines = Es wurden weniger als zwei Positionen gelesen.
 reason.unclassified = Mindestens eine Zeile im Bon konnte nicht zugeordnet werden.

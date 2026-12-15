@@ -4,6 +4,10 @@
 # rung: text
 # lines: 6
 # reasons: 
+# shop: markt
+# day: 2026-12-13
+# paid: 2.97
+# items: item:1.59 deposit:0.25 item:0.69 deposit:0.25 deposit_return:-1.00 item:1.19
 Muster-Markt GmbH
 Beispielweg 12
 12345 Beispielstadt

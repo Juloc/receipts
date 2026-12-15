@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Receipts.Receipts;
 
 namespace Receipts.Reading;
 
@@ -12,10 +13,11 @@ public sealed record VatRow(char? Letter, decimal Rate, decimal Net, decimal Tax
 
 /// <param name="Unclassified">The numbers of the lines inside the item block that no rule could place.</param>
 /// <param name="DigitRepaired">A digit was guessed from a letter (an O for a 0): a repair is a guess, so the receipt cannot confirm itself.</param>
-/// <param name="MinPriceConfidence">The lowest confidence of a line that holds a price or the total.</param>
+/// <param name="MinPriceConfidence">The lowest confidence of a line that holds a number that enters the sum (price, quantity line with an amount, subtotal, rounding, total).</param>
+/// <param name="TotalTwice">A second total line has another amount that the lines between the two do not explain.</param>
 public sealed record ParsedReceipt(string? ShopName, Guid? ShopId, DateOnly? Day, TimeOnly? Time, string? ReceiptNo,
     decimal? Total, decimal? Subtotal, decimal? Rounding, decimal? Paid, IReadOnlyList<ParsedLine> Lines, IReadOnlyList<VatRow> Vat,
-    IReadOnlyList<int> Unclassified, bool DigitRepaired, float MinPriceConfidence);
+    IReadOnlyList<int> Unclassified, bool DigitRepaired, float MinPriceConfidence, bool TotalTwice = false);
 
 /// <summary>How a shop is recognised in a header: <c>Kind</c> is <c>name</c> or <c>vat</c>, <c>ValueNorm</c> the value in <see cref="ReceiptParser.Norm"/> form.</summary>
 public sealed record ShopSign(Guid ShopId, string Kind, string ValueNorm);
@@ -26,14 +28,14 @@ public sealed record ShopSign(Guid ShopId, string Kind, string ValueNorm);
 /// </summary>
 public static partial class ReceiptParser
 {
-    private const string Money = @"(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+[.,]\d{2})";
-    private const string Digit = @"[\dOolISB]";
+    private const string Money = @"(?:[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{2}|[0-9]+[.,][0-9]{2})";
+    private const string Digit = @"[0-9OolISB]";
 
     /// <summary>A price at the end of a line: digits, the decimal mark and two digits (letters that look like digits allowed: those are repairs), an optional minus after it, an optional tax letter.</summary>
-    [GeneratedRegex(@"^(?<name>.*?)\s*(?<![\w.,])(?<amt>-?\d" + Digit + @"*(?:[.,]\d{3})*[.,]" + Digit + @"{2}-?)(?![\w.,])(?:\s+(?<tax>[A-Z]))?\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<name>.*?)\s*(?<![\w.,])(?<amt>(?:-\s?)?[0-9]" + Digit + @"*(?:[.,][0-9]{3})*[.,]" + Digit + @"{2}-?)(?![\w.,])(?:\s+(?<tax>[A-Z1-9])|\s*(?<tax>\*))?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex PriceTail();
 
-    [GeneratedRegex(@"^(?<q>\d+(?:[.,]\d{1,3})?)\s*(?<u>kg|g|l|ml|stk|st)?\s*[xX*]\s*(?<p>\d+[.,]\d{1,4})\s*(?:EUR|€)?\s*(?:/\s*(?:kg|g|l|ml|stk|st)\.?)?(?:\s+(?<amt>-?\d+[.,]\d{2}-?)(?:\s+(?<tax>[A-Z]))?)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^" + Numbers.QuantityCore + @"\s*(?:[xX*]|à)\s*(?<p>[0-9]+[.,][0-9]{1,4})\s*(?:EUR|€)?\s*(?:/\s*(?:kg|g|l|ml|stk|stück|stueck|st)\.?)?(?:\s+(?<amt>-?[0-9]+[.,][0-9]{2}-?)(?:\s+(?<tax>[A-Z1-9]|\*))?)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuantityLine();
 
     [GeneratedRegex(@"^(summe|zu zahlen|total|gesamt|gesamtsumme|gesamtbetrag|endbetrag)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -45,37 +47,43 @@ public static partial class ReceiptParser
     [GeneratedRegex(@"^(rundung|rundungsdifferenz|rundungsausgleich)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RoundingWord();
 
-    [GeneratedRegex(@"^(pfandrück|pfand rück|leergut|pfandrueck)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(pfandrück|pfand rück|pfandrueck|pfandbon|leergut)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReturnWord();
 
-    [GeneratedRegex(@"^(pfand|einweg|mehrweg)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>A deposit is the word "Pfand" (also after "Einweg" or "Mehrweg"); "EINWEGGRILL" or "MEHRWEG JOGHURT" are items.</summary>
+    [GeneratedRegex(@"^((einweg|mehrweg)\s*)?pfand", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DepositWord();
 
-    [GeneratedRegex(@"(rabatt|aktion|coupon|gutschein|preisvorteil|ermäßigung|nachlass|sparpreis|preisnachlass)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>A discount word as the whole name (R6): "RABATT", "COUPON 5%". "AKTION KAFFEE", "SPARPREIS BUTTER" and "GUTSCHEINKARTE" are items; a negative amount makes a discount whatever the name.</summary>
+    [GeneratedRegex(@"^(rabatt|aktion|coupon|gutschein|preisvorteil|ermäßigung|nachlass|sparpreis|preisnachlass)\b[\s0-9%.,:-]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DiscountWord();
 
-    [GeneratedRegex(@"^(gegeben|bar\b|bargeld|ec\b|ec-karte|karte|kartenzahlung|girocard|visa|mastercard|bezahlt|gezahlt|zahlung|kreditkarte)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(gegeben|bar\b|bargeld|ec\b|ec-karte|karte|kartenzahlung|girocard|visa|mastercard|bezahlt|gezahlt|zahlung|kreditkarte|geg\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PaidWord();
+
+    /// <summary>What was handed over in cash: "Gegeben", "Geg. BAR", "Bar".</summary>
+    [GeneratedRegex(@"^(gegeben|geg\b|bar\b|bargeld)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GivenWord();
 
     [GeneratedRegex(@"^(rückgeld|rueckgeld|wechselgeld)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChangeWord();
 
-    [GeneratedRegex(@"^(?<l>[A-Z])?\s*(?<r>\d{1,2}(?:[.,]\d{1,2})?)\s*%\s+(?<a>" + Money + @")\s+(?<b>" + Money + @")\s+(?<c>" + Money + @")\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<l>[A-Z])?\s*(?<r>[0-9]{1,2}(?:[.,][0-9]{1,2})?)\s*%\s+(?<a>" + Money + @")\s+(?<b>" + Money + @")\s+(?<c>" + Money + @")\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex VatLine();
 
-    [GeneratedRegex(@"(?<!\d)(?<d>\d{2})\.(?<m>\d{2})\.(?<y>\d{4}|\d{2})(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9])(?<d>[0-9]{2})\.(?<m>[0-9]{2})\.(?<y>[0-9]{4}|[0-9]{2})(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex DayText();
 
-    [GeneratedRegex(@"(?<!\d)(?<h>[01]\d|2[0-3]):(?<n>[0-5]\d)(?::[0-5]\d)?(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9])(?<h>[01][0-9]|2[0-3]):(?<n>[0-5][0-9])(?::[0-5][0-9])?(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex TimeText();
 
-    [GeneratedRegex(@"(beleg|bon|kassenbon)[-\s]*(nr|nummer)?\.?\s*:?\s*(?<n>\d{2,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(beleg|bon|kassenbon)[-\s]*(nr|nummer)?\.?\s*:?\s*(?<n>[0-9]{2,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReceiptNoText();
 
-    [GeneratedRegex(@"(?<![\d.,])\d+,\d{2}(?![\d])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9.,])[0-9]+,[0-9]{2}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex CommaAmount();
 
-    [GeneratedRegex(@"DE\s?\d{9}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])DE\s?[0-9]{9}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex VatId();
 
     /// <summary>The form of a name or an id that signs compare in: lower case letters and digits only.</summary>
@@ -112,6 +120,9 @@ public static partial class ReceiptParser
         foreach (var l in lines) cls.Add(Classify(l, allowDot, ref repaired));
 
         var totalAt = cls.FindIndex(c => c.Kind == K.Total);
+        var firstTotalAt = totalAt;
+        var totalTwice = false;
+        if (totalAt >= 0) (totalAt, totalTwice) = LastTotal(cls, totalAt);
         var firstPrice = cls.FindIndex(c => c.Kind is K.Price or K.Qty && (totalAt < 0 || c.Index < totalAt));
         // a name line right before a quantity line that carries its own amount belongs to the block
         if (firstPrice > 0 && cls[firstPrice] is { Kind: K.Qty, QtyAmount: not null } && cls[firstPrice - 1].Kind == K.Name) firstPrice--;
@@ -133,8 +144,10 @@ public static partial class ReceiptParser
                 switch (c.Kind)
                 {
                     case K.Blank: break;
+                    case K.Total: break;   // the first of two totals that the lines between them explain
                     case K.Subtotal: subtotal ??= c.Amount; break;
                     case K.Rounding: rounding ??= c.Amount; break;
+                    case K.Price when firstTotalAt >= 0 && c.Index > firstTotalAt && IsPayment(c): break;   // between two totals: paid, change and VAT rows are no lines
                     case K.Price:
                         parsed.Add(ToLine(c));
                         break;
@@ -159,20 +172,42 @@ public static partial class ReceiptParser
                 var (net, tax, gross) = a + b == cc ? (a, b, cc) : b + cc == a ? (b, cc, a) : (a, b, cc);
                 vat.Add(new VatRow(v.Groups["l"].Success ? v.Groups["l"].Value[0] : null, rate, net, tax, gross));
             }
-            else if (c.Kind == K.Price && ChangeWord().IsMatch(c.Name)) change ??= c.Amount;
+            else if (c.Kind == K.Price && ChangeWord().IsMatch(c.Name)) change ??= Math.Abs(c.Amount);   // some tills print the change negative
             else if (c.Kind == K.Price && PaidWord().IsMatch(c.Name))
             {
-                if (c.Name.StartsWith("gegeben", StringComparison.OrdinalIgnoreCase) || c.Name.StartsWith("bar", StringComparison.OrdinalIgnoreCase)) given ??= c.Amount;
+                if (GivenWord().IsMatch(c.Name)) given ??= c.Amount;
                 paid ??= c.Amount;
             }
         }
         // cash: what was given less the change is what was paid
         if (change is { } ch && given is { } g) paid = g - ch;
 
-        var day = FindDay(lines, out var time, out var no);
+        var day = FindDay(lines, firstPrice, totalAt, out var time, out var no);
 
-        var priceWords = lines.Where(l => cls[l.No - 1].Kind is K.Price or K.Total).Select(l => l.MinConfidence).ToList();
-        return new ParsedReceipt(shopName, shopId, day, time, no, total, subtotal, rounding, paid, parsed, vat, unclassified, repaired, priceWords.Count == 0 ? 1f : priceWords.Min());
+        // every number that enters the sum counts: price lines, a quantity line with an amount, subtotal, rounding, total
+        var priceWords = lines.Where(l => cls[l.No - 1] is { Kind: K.Price or K.Total or K.Subtotal or K.Rounding } or { Kind: K.Qty, QtyAmount: not null }).Select(l => l.MinConfidence).ToList();
+        return new ParsedReceipt(shopName, shopId, day, time, no, total, subtotal, rounding, paid, parsed, vat, unclassified, repaired, priceWords.Count == 0 ? 1f : priceWords.Min(), totalTwice);
+    }
+
+    private static bool IsPayment(Cls c) => PaidWord().IsMatch(c.Name) || ChangeWord().IsMatch(c.Name) || VatLine().IsMatch(c.Text);
+
+    /// <summary>
+    /// A second total line (a name without digits, so no VAT row) with another amount is a reason, unless what the lines between the two print explains the difference:
+    /// then the later one is the total and the lines between belong to the receipt.
+    /// </summary>
+    private static (int At, bool Twice) LastTotal(List<Cls> cls, int first)
+    {
+        var at = first;
+        var twice = false;
+        for (var j = first + 1; j < cls.Count; j++)
+        {
+            var c = cls[j];
+            if (c.Kind != K.Total || c.Name.Any(char.IsDigit) || c.Amount == cls[at].Amount) continue;
+            var between = cls.Skip(at + 1).Take(j - at - 1).ToList();
+            var explained = cls[at].Amount + between.Where(x => x.Kind == K.Price && !IsPayment(x)).Sum(x => ToLine(x).Amount) + between.Where(x => x.Kind == K.Rounding).Sum(x => x.Amount);
+            if (explained == c.Amount) at = j; else twice = true;
+        }
+        return (at, twice);
     }
 
     private static decimal? Rate(string s) => Numbers.TryAmount(s.Contains(',') || s.Contains('.') ? s : s + ",00", out var v) ? v : null;
@@ -183,18 +218,18 @@ public static partial class ReceiptParser
         var c = new Cls(line.No - 1, K.Name, text) { Name = text };
         if (!text.Any(char.IsLetterOrDigit)) return new Cls(c.Index, K.Blank, text);   // a rule of dashes
         if (QuantityLine().Match(text) is { Success: true } q && Numbers.TryQuantity(q.Groups["q"].Value + (q.Groups["u"].Success ? " " + q.Groups["u"].Value : ""), out var qty, out var unit)
-            && Numbers.TryAmount(q.Groups["p"].Value, out var unitPrice))
+            && Amounts.ParseSmall(q.Groups["p"].Value, 4) is { } unitPrice)
         {
             var k = new Cls(c.Index, K.Qty, text) { Q = qty, Unit = unit, UnitPrice = unitPrice };
             if (q.Groups["amt"].Success && Numbers.TryAmount(q.Groups["amt"].Value, out var qa)) { k.QtyAmount = qa; k.Tax = q.Groups["tax"].Success ? q.Groups["tax"].Value[0] : null; }
             return k;
         }
-        var noEur = Regex.Replace(text, @"(?<![\w/])(EUR|€)(?![\w/])", " ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var noEur = Regex.Replace(text, @"(?<![A-Za-z/])(EUR|€)(?![\w/])", " ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         noEur = Regex.Replace(noEur, @"\s+", " ").Trim();
         if (PriceTail().Match(noEur) is { Success: true } m)
         {
             var token = m.Groups["amt"].Value;
-            var fixedToken = token.Replace('O', '0').Replace('o', '0').Replace('l', '1').Replace('I', '1').Replace('S', '5').Replace('B', '8');
+            var fixedToken = token.Replace(" ", "").Replace('O', '0').Replace('o', '0').Replace('l', '1').Replace('I', '1').Replace('S', '5').Replace('B', '8');
             var decimalMark = fixedToken.TrimEnd('-')[^3];
             if ((decimalMark == ',' || allowDot) && Numbers.TryAmount(fixedToken, out var amount))
             {
@@ -239,18 +274,36 @@ public static partial class ReceiptParser
 
     private static ParsedLine ToLine(Cls c)
     {
-        var kind = ReturnWord().IsMatch(c.Name) ? "deposit_return" : DepositWord().IsMatch(c.Name) ? "deposit" : c.Amount < 0 || DiscountWord().IsMatch(c.Name) ? "discount" : "item";
+        var kind = ReturnWord().IsMatch(c.Name) || DepositWord().IsMatch(c.Name) && c.Amount < 0 ? "deposit_return" : DepositWord().IsMatch(c.Name) ? "deposit" : c.Amount < 0 || DiscountWord().IsMatch(c.Name) ? "discount" : "item";
         var amount = kind is "discount" or "deposit_return" ? -Math.Abs(c.Amount) : c.Amount;
         return new ParsedLine(kind, c.Name, c.UnitPrice != 0 ? c.Q : null, c.Unit, c.UnitPrice != 0 ? c.UnitPrice : null, amount, c.Tax, c.Sources.Select(x => x + 1).Order().ToArray());
+    }
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Word();
+
+    /// <summary>A sign matches when whole words of one line, put together, are the sign ("Muster-Markt GmbH" has "mustermarkt"; "Grimaldi" has no "aldi").</summary>
+    private static bool LineHasSign(string line, string valueNorm)
+    {
+        var words = Word().Matches(line).Select(m => Norm(m.Value)).ToList();
+        for (var i = 0; i < words.Count; i++)
+        {
+            var acc = "";
+            for (var j = i; j < words.Count && acc.Length < valueNorm.Length; j++)
+            {
+                acc += words[j];
+                if (acc == valueNorm) return true;
+            }
+        }
+        return false;
     }
 
     private static (string? Name, Guid? Id) FindShop(List<Cls> header, IReadOnlyList<ShopSign> signs)
     {
         var head = header.Take(10).ToList();
         var name = head.FirstOrDefault(h => h.Text.Any(char.IsLetter))?.Text;
-        var normHead = Norm(string.Concat(head.Select(h => h.Text)));
         foreach (var s in signs.Where(s => s.Kind == "name" && s.ValueNorm.Length > 0))
-            if (normHead.Contains(s.ValueNorm, StringComparison.Ordinal)) return (name, s.ShopId);
+            if (head.Any(h => LineHasSign(h.Text, s.ValueNorm))) return (name, s.ShopId);
         foreach (var h in head)
             if (VatId().Match(h.Text) is { Success: true } v)
             {
@@ -260,20 +313,33 @@ public static partial class ReceiptParser
         return (name, null);
     }
 
-    private static DateOnly? FindDay(IReadOnlyList<TextLine> lines, out TimeOnly? time, out string? no)
+    /// <summary>
+    /// The day of the receipt: the date on or next to a line with a time (the till prints both together); else the last date after the total; else the first date of the header.
+    /// A date inside the item block ("gültig ab", "MHD") is never the day.
+    /// </summary>
+    private static DateOnly? FindDay(IReadOnlyList<TextLine> lines, int firstPrice, int totalAt, out TimeOnly? time, out string? no)
     {
-        DateOnly? day = null; time = null; no = null;
-        foreach (var l in lines)
+        time = null; no = null;
+        var dates = new List<(int At, DateOnly Day)>();
+        var times = new List<(int At, TimeOnly Time)>();
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (day is null && DayText().Match(l.Text) is { Success: true } d)
+            var text = lines[i].Text;
+            foreach (Match d in DayText().Matches(text))
             {
                 var y = int.Parse(d.Groups["y"].Value, CultureInfo.InvariantCulture);
-                if (y < 100) y += 2000;
-                if (int.TryParse(d.Groups["m"].Value, out var mo) && int.TryParse(d.Groups["d"].Value, out var dd) && mo is >= 1 and <= 12 && dd >= 1 && dd <= DateTime.DaysInMonth(y, mo)) day = new DateOnly(y, mo, dd);
+                if (d.Groups["y"].Value.Length == 2) y += 2000;
+                if (y >= 1 && int.TryParse(d.Groups["m"].Value, out var mo) && int.TryParse(d.Groups["d"].Value, out var dd) && mo is >= 1 and <= 12 && dd >= 1 && dd <= DateTime.DaysInMonth(y, mo)) dates.Add((i, new DateOnly(y, mo, dd)));
             }
-            if (time is null && TimeText().Match(l.Text) is { Success: true } t) time = new TimeOnly(int.Parse(t.Groups["h"].Value, CultureInfo.InvariantCulture), int.Parse(t.Groups["n"].Value, CultureInfo.InvariantCulture));
-            if (no is null && ReceiptNoText().Match(l.Text) is { Success: true } n) no = n.Groups["n"].Value;
+            if (TimeText().Match(text) is { Success: true } t) times.Add((i, new TimeOnly(int.Parse(t.Groups["h"].Value, CultureInfo.InvariantCulture), int.Parse(t.Groups["n"].Value, CultureInfo.InvariantCulture))));
+            if (no is null && ReceiptNoText().Match(text) is { Success: true } n) no = n.Groups["n"].Value;
         }
+        DateOnly? day = null;
+        var near = dates.SelectMany(d => times.Select(t => (Date: d, Time: t, Dist: Math.Abs(d.At - t.At)))).Where(x => x.Dist <= 1).OrderBy(x => x.Dist).ThenByDescending(x => x.Date.At).ToList();
+        if (near.Count > 0) { day = near[0].Date.Day; time = near[0].Time.Time; }
+        else if (totalAt >= 0 && dates.Any(d => d.At > totalAt)) day = dates.Last(d => d.At > totalAt).Day;
+        else if (dates.Any(d => d.At < (firstPrice >= 0 ? firstPrice : lines.Count))) day = dates.First(d => d.At < (firstPrice >= 0 ? firstPrice : lines.Count)).Day;
+        if (time is null && times.Count > 0) { var later = totalAt >= 0 ? times.FindIndex(t => t.At > totalAt) : -1; time = times[later >= 0 ? later : 0].Time; }
         return day;
     }
 }

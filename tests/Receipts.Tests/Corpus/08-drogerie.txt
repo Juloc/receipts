@@ -4,6 +4,10 @@
 # rung: text
 # lines: 3
 # reasons: 
+# shop: drogerie
+# day: 2026-12-13
+# paid: 6.15
+# items: item:2.95 item:1.45 item:1.75
 Beispiel Drogerie
 Probestrasse 3
 12345 Beispielstadt

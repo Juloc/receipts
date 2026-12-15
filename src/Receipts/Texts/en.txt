@@ -125,6 +125,7 @@ capture.same_file = "{name}" was on a receipt already and was not added again.
 capture.same_file_open = Open the receipt
 receipt.add_original = Add a photo or file
 reason.sum_mismatch = The lines do not add up to the total on the receipt.
+reason.total_twice = The receipt shows two different totals.
 reason.no_cross_check = Neither the tax table nor the amount paid confirms the total.
 reason.too_few_lines = Fewer than two lines were read.
 reason.unclassified = At least one line of the receipt could not be placed.

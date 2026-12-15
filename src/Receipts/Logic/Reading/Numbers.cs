@@ -9,11 +9,11 @@ namespace Receipts.Reading;
 /// </summary>
 public static partial class Numbers
 {
-    [GeneratedRegex(@"^(?<q>\d+(?:[.,]\d{1,3})?)\s*(?<u>kg|g|l|ml|stk|st)?\.?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex QuantityShape();
+    /// <summary>The one shape of a quantity, a number and maybe a unit (<c>3</c>, <c>0,734 kg</c>, <c>2 Stück</c>): the parser's quantity line is built on it, so the two cannot differ (R17).</summary>
+    internal const string QuantityCore = @"(?<q>[0-9]+(?:[.,][0-9]{1,3})?)\s*(?<u>kg|g|l|ml|stk|stück|stueck|st)?\.?";
 
-    [GeneratedRegex(@"^(?<q>\d+)\s*[xX*]$", RegexOptions.CultureInvariant)]
-    private static partial Regex CountTimes();
+    [GeneratedRegex("^" + QuantityCore + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex QuantityShape();
 
     /// <summary>An amount: <c>1,29</c> <c>-0,50</c> <c>0,50-</c> <c>1.234,56</c> <c>12,34 EUR</c>. A point as the decimal mark (<c>1.29</c>) is read too: the parser decides when it may stand (only when the receipt has no comma form).</summary>
     public static bool TryAmount(string s, out decimal value)
@@ -27,12 +27,11 @@ public static partial class Numbers
         return true;
     }
 
-    /// <summary>A quantity: <c>2 x</c> (a count), <c>0,734 kg</c>, <c>3 Stk</c>. The unit is <c>kg</c>, <c>g</c>, <c>l</c> or <c>ml</c>; a count has none.</summary>
+    /// <summary>A quantity: <c>3</c> (a count), <c>0,734 kg</c>, <c>3 Stk</c>. The unit is <c>kg</c>, <c>g</c>, <c>l</c> or <c>ml</c>; a count has none.</summary>
     public static bool TryQuantity(string s, out decimal q, out string? unit)
     {
         q = 0; unit = null;
         var t = s.Trim();
-        if (CountTimes().Match(t) is { Success: true } c) { q = decimal.Parse(c.Groups["q"].Value, System.Globalization.CultureInfo.InvariantCulture); return q != 0; }
         if (QuantityShape().Match(t) is not { Success: true } m) return false;
         if (Amounts.ParseSmall(m.Groups["q"].Value, 3) is not { } v || v == 0) return false;
         q = v;
