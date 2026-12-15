@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Pages;
 
 namespace Base.Web.Door;
 
@@ -16,7 +17,7 @@ namespace Base.Web.Door;
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
 [Budget(Calls = 3, Trips = 6)]
 [Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
-internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys) : Page
+internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys, TimeProvider clock) : Page
 {
     private string? _next;
     private string _hub = "";
@@ -25,6 +26,7 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
     private bool _canRegister;
     private bool _hubOnly;
     private bool _inFrame;
+    private SetupStart? _setup;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -51,12 +53,26 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
         var next = RequestChecks.LocalOrNull(form.Get("next"));
         // the password was right and this person's remembered device came with it (AUTH-18): the session is made, the code is not asked again
         if (result.Value.Done is { } done) return PageResult.SignedIn(next ?? "/", done.Token, done.RecoveryLeft <= 3 ? "auth.recovery_few" : null);
+        // an imported person (decision 757): the old password was right, so the second factor is set up in this very sign-in. The key and the recovery codes are shown once, as the answer to this post, with the form of the invitation's setup;
+        // the step's token goes into its cookie, and the session comes only with the first code (SignInSetupPage)
+        if (result.Value.Setup is { } setup)
+        {
+            _setup = setup;
+            _next = next;
+            return PageResult.RenderStep(result.Value.StepToken!, SignInStepStore.SetupLifetime);
+        }
         // the password was right: no session yet, the code is asked for on the next page (the password goes no further than this request)
         return PageResult.NextStep(SignInCodePage.Path + (next is null ? "" : "?next=" + Uri.EscapeDataString(next)), result.Value.StepToken!);
     }
 
     public override void Define(PageBody page)
     {
+        if (_setup is not null)
+        {
+            page.Door().Title("setup.totp_title");
+            SecondFactorSetup.Add(page, brand, clock, Form, SignInSetupPage.Path, _setup, _next is null ? [] : [new HiddenField("next", _next)]);
+            return;
+        }
         // what was entered (a failed post) wins over what the address said: the next stop travels in a hidden field
         var next = RequestChecks.LocalOrNull(Form.Value("next", _next ?? ""));
 
@@ -101,8 +117,9 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
         page.Door().Title("auth.title").Add(WithGoOn(card));
     }
 
-    private Form HubButton(string? next) =>
-        new(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" };
+    // in an installed app the script opens the hub's flow in a window of its own (decision 749); without script and in a browser tab the form posts in place
+    private HubWindow HubButton(string? next) =>
+        new(new Form(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" });
 
     private IComponent WithGoOn(IComponent card) =>
         _goOn is null ? card : new El(Tag.Div, card, new El(Tag.P, new Say("auth.go_on", ("host", _goOn))).Class("auth-after")).Class("auth-wrap");

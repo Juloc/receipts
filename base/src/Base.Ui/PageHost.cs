@@ -178,13 +178,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private static FormatContext FormatFor(HttpContext ctx, Caller? caller) =>
         new(ctx.RequestServices.GetService<Zones>()?.For(caller) ?? TimeZoneInfo.Utc, (ctx.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow());
 
-    /// <summary>The caller of the cookie (one statement), and the renewed cookie when the session was renewed. Also where the request's client (address, user agent) is read, once.</summary>
-    private async ValueTask<Caller?> ResolveAsync(HttpContext ctx, RequestScope scope)
+    /// <summary>The caller of the cookie (one statement), and the renewed cookie when the session was renewed (only when <paramref name="renew"/>: a top-level page load). Also where the request's client (address, user agent) is read, once.</summary>
+    private async ValueTask<Caller?> ResolveAsync(HttpContext ctx, RequestScope scope, bool renew = false)
     {
         var request = ctx.Request;
         var client = ctx.RequestServices.GetService<IClientReader>()?.Read(ctx) ?? new ClientInfo(ctx.Connection.RemoteIpAddress?.ToString() ?? "?", request.Headers.UserAgent.ToString(), ClientInfo.Plain(ctx.Connection.RemoteIpAddress), Host: ClientInfo.HostOf(request));
         scope.SetClient(client with { Device = DeviceMark.Read(request, app) });
-        var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ctx.RequestAborted);
+        var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ctx.RequestAborted, renew);
         if (scope.NewSessionToken is { } fresh)
             ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), fresh, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
         return caller;
@@ -221,8 +221,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();
 
-        // the shell: the caller, one trip; then the permission, in memory
-        var caller = await ResolveAsync(ctx, scope);
+        // the shell: the caller, one trip; then the permission, in memory. Only a top-level page load renews the session's cookie (decision 750)
+        var caller = await ResolveAsync(ctx, scope, renew: RequestChecks.IsTopLevelNavigation(ctx.Request));
         if (caller is null && !info.IsPublic)
         {
             if (info.BounceCrossSite && await BounceAsync(ctx, scope, t0)) return;
@@ -463,7 +463,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 if (result.DeviceToken is { } device)
                     ctx.Response.Cookies.Append(Cookies.DeviceName(app, request.IsHttps), device, Cookies.DeviceOptions(request, TimeSpan.FromDays(Cookies.DeviceDays)));
                 if (result.StepToken is { } step)
-                    ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), step, Cookies.StepOptions(request, TimeSpan.FromMinutes(5)));
+                    ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), step, Cookies.StepOptions(request, result.StepLife));
                 else if (result.ClearStep)
                     ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), "", Cookies.StepOptions(request, TimeSpan.Zero));
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
@@ -473,7 +473,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 return;
 
             case PageResult.Kind.Show:
-                // the answer is the page as the post left it: nothing is loaded again, nothing is kept
+                // the answer is the page as the post left it: nothing is loaded again, nothing is kept (only a step of a sign-in puts its token into its cookie)
+                if (result.StepToken is { } shown) ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), shown, Cookies.StepOptions(request, result.StepLife));
                 await RenderAsync(ctx, scope, caller, page, result.ShowStatus, null, t0, t1, Stopwatch.GetTimestamp());
                 return;
 
@@ -572,18 +573,26 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             // the frame of every page of a signed-in person (SHELL-01): it reads nothing, everything it shows came with the caller
             var path = ctx.Request.Path.ToString();
             var inDesk = InDeskWindow(ctx);
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot, body.HeadMenuItems, inDesk: inDesk, place: body.NamedPlace);
+            // the action bars of the page do not stay in the page: the frame writes them in its top bar (a phone) and in the page's head (a computer), see PageActions
+            List<ActionBar>? bars = null;
+            foreach (var c in body.Children) if (c is ActionBar bar) (bars ??= []).Add(bar);
+            // a page's toolbar on a phone (decision of 14 Dec): its filters become icons in the top bar and the lines of its "⋮" join the top bar's one "⋮"; the toolbar keeps them for a wide screen
+            var toolbar = body.Children.OfType<Toolbar>().FirstOrDefault();
+            var headItems = body.HeadMenuItems;
+            if (toolbar?.Menu is Menu toolMenu && toolMenu.Entries.Length > 0)
+                headItems = headItems is null ? toolMenu.Entries : [.. headItems, new MenuItem(MenuKind.Separator), .. toolMenu.Entries];
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar);
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
+            var acts = inDesk ? null : PageActions.Of(bars);
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, HeadWide(body), body.KeepsTitle).Write(ref b);
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
+            else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
-            // the action bars of the page do not stay in the page: the pill of the frame carries them (a phone: "+" and "⋯"; wide: the floating bar)
-            List<ActionBar>? bars = null;
             foreach (var c in body.Children)
             {
-                if (c is ActionBar bar) (bars ??= []).Add(bar);
-                else if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent);
+                if (c is ActionBar) continue;
+                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent);
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -745,14 +754,6 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
 
     /// <summary>The request header of a fetch made by the dialog script; <c>X-Base-Probe</c> asks for a page without reading the hint.</summary>
     internal const string DialogHeader = "X-Base-Dialog", ProbeHeader = "X-Base-Probe";
-
-    /// <summary>The own actions of the bars that opted in to stand in the page head on a computer (<see cref="ActionBar.InHeadWide"/>).</summary>
-    private static List<IComponent>? HeadWide(PageBody body)
-    {
-        List<IComponent>? list = null;
-        foreach (var c in body.Children) if (c is ActionBar { InHeadWide: true } bar) (list ??= []).AddRange(bar.Actions);
-        return list;
-    }
 
     private static void SeeOther(HttpContext ctx, RequestScope scope, string to, long t0, long t1)
     {

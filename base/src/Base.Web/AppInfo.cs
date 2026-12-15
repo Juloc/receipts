@@ -47,6 +47,28 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public string MigrationTable { get; init; } = Migrator.DefaultTable;
 
     /// <summary>
+    /// A step of the app that runs right before the base applies pending migrations, for example a backup. It gets the ids of the scripts that are pending (the base's own and the app's, in the order they run).
+    /// Called once per start, under the advisory lock of the migrator (so no second copy of the app migrates meanwhile), and only when at least one script is pending: a start with an up-to-date database does not call it.
+    /// An exception (of any kind, wrapped in an <see cref="InvalidOperationException"/>) stops the start at once and nothing is applied; the start's retry for an unreachable database never calls the step twice. On a first install the step runs on an empty database (every script is pending). Not called by a restore (the restore runs in its own transaction).
+    /// Null (the default): no step.
+    /// </summary>
+    public Func<IReadOnlyList<string>, CancellationToken, Task>? BeforeMigrations { get; init; }
+
+    /// <summary>
+    /// An own schema for everything the base and the app's migrations create: the history table, the accounts, the settings and the app's own scripts. Null (the default) leaves things as they were: the schema of the connection (<c>public</c>).
+    /// Only an app whose database already holds tables of its own sets this, so the base's tables stay out of their way. A plain lower-case identifier (not <c>public</c>, not <c>pg_*</c>), checked at the start.
+    /// It becomes the Search Path of every connection the base opens, and the base creates it before the migrations when it is missing; a connection string that names another Search Path stops the start.
+    /// The app's own SQL then sees only that schema: a table of the app in <c>public</c> must be named <c>public.name</c> there.
+    /// </summary>
+    public string? Schema { get; init; }
+
+    /// <summary>
+    /// How long a person imported with an old password hash (<c>PeopleImport</c>, decision 757) can still move over by signing in with it: from the import, 30 days by default (between a moment and ten years). After that the old hash is refused as any wrong password is,
+    /// and the person becomes an invited one: an administrator sends an invitation. Only an app that imports people sets this.
+    /// </summary>
+    public TimeSpan? ImportValidFor { get; init; }
+
+    /// <summary>
     /// Own doors: path prefixes under /api that the app protects itself, for a device or another app with a key instead of a person with a session (SEC-07).
     /// Empty for most apps.
     /// </summary>
@@ -77,6 +99,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <see cref="HubMessages.QueueAsync"/> is refused. The hub's scope <c>notify</c> is the right this app holds at the hub to SEND; it is not <see cref="ConnectScope.Notify"/>, the right a hub would be given to READ this app's notifications (decision 399, not built).
     /// </summary>
     public bool SendsHubMessages { get; init; }
+
+    /// <summary>
+    /// The app uses the durable job queue (decision 739): its code calls <see cref="Jobs.QueueAsync"/> inside its writes, registers an <see cref="IJobHandler"/> per kind of job in the services, and a background service (<see cref="JobWorker"/>) runs the due jobs one at a time,
+    /// retries them with a back-off and takes a job again that was cut off by a restart. Off by default: an app that does not use the queue has no worker, never touches the table <c>jobs</c> (the migration creates it empty) and a call to <see cref="Jobs.QueueAsync"/> is refused.
+    /// </summary>
+    public bool UsesJobs { get; init; }
 
     /// <summary>
     /// The extra rights this app may ask the hub (JulOS) for, beside the ones every app knows (<c>ai</c>, <c>signin</c>, <c>notify</c>), e.g. <c>["vault", "hosts"]</c> (decision 416). There is ONE connection to the hub and it carries all its rights: the
