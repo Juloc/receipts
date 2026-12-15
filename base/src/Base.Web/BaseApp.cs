@@ -50,6 +50,7 @@ public static class BaseApp
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 
         var connection = cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection;     // the minimal Compose file sets nothing (OPS-02)
+        Database.Check(connection, options.Schema);     // an own schema that is no plain identifier, or a connection string with another Search Path, stops the start
         var info = AppInfo.From(options);
         Describe.Check(options);        // the description and the colours the contract and the installed app publish: a wrong one stops the start
         Pwa.Check(options);
@@ -78,12 +79,12 @@ public static class BaseApp
         services.AddSingleton(info);
         services.AddSingleton(options.Connect ?? ConnectOptions.Off);     // before the accounts, which only add the "off" value when nobody did
         services.AddSingleton(new ShownPages(options.BaseApp));
-        services.AddSingleton(_ => Database.CreatePair(connection, cfg["BASE_DB_PASSWORD_FILE"]));
+        services.AddSingleton(_ => Database.CreatePair(connection, cfg["BASE_DB_PASSWORD_FILE"], options.Schema));
         // the stores of the accounts take the plain data source: the write one. A page reads through the request's own read connection.
         services.AddSingleton<NpgsqlDataSource>(sp => sp.GetRequiredService<DataSources>().Write);
-        services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable));
+        services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable, options.Schema, options.BeforeMigrations));
         services.TryAddSingleton(TimeProvider.System);   // time from one place (CODE-05); a test registers its own clock before these calls
-        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration);
+        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration, options.ImportValidFor);
         options.Registration?.Check(options.Roles);
         if (options.Desk is not null && options.Connect is not { Enabled: true }) throw new InvalidOperationException("Desk needs Connect: the desk shows the apps that are connected to this one (decision 389). Set BaseAppOptions.Connect too.");
         services.AddSingleton(new DeskFrames(options.Desk?.AppOrigins, options.Desk?.FramesOwnSignIn ?? false, options.Desk?.OwnPlaces ?? false));
@@ -132,6 +133,12 @@ public static class BaseApp
         services.AddSingleton<HubMessages>();            // the outbox for the hub's message door (CONTRACT-04, decision 404): an app's code queues in its own write
         services.AddSingleton<HubMessageFlusher>();
         if (options.SendsHubMessages) services.AddHostedService(sp => sp.GetRequiredService<HubMessageFlusher>());      // the sending runs only for an app that says it sends
+        services.AddSingleton(sp => new Jobs(options.UsesJobs, sp.GetRequiredService<TimeProvider>()));       // the durable job queue (decision 739): an app's code queues in its own write
+        if (options.UsesJobs)
+        {
+            services.AddSingleton<JobWorker>();
+            services.AddHostedService(sp => sp.GetRequiredService<JobWorker>());      // the worker runs only for an app that says it uses the queue; the app registers its IJobHandler for each kind
+        }
         services.AddSingleton(sp => new InstallLink(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<DataSources>(), sp.GetRequiredService<AppConnectionStore>(), sp.GetRequiredService<HubKeyStore>(), sp.GetRequiredService<HubSettingsStore>(),
             sp.GetRequiredService<HubDirectory>(), sp.GetRequiredService<ConnectClient>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<InstallLink>>()));      // the install link of JulOS's Docker app at the first start (decision 370)
         services.AddSingleton(sp => new EmergencyOpener(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<EmergencyAccess>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<EmergencyOpener>>()));      // the emergency access, opened at the start by a file of the data folder (decision 384)

@@ -18,5 +18,6 @@
     <!-- the accounts (people and sessions) and the settings tables of the base; step 3 and 6 make them services and pages -->
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Ocr\Base.Ocr.csproj" />
   </ItemGroup>
 </Project>

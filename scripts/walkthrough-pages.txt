@@ -56,3 +56,9 @@
 /r/{{select id from receipts order by id limit 1}}?tab=bon
 /r/{{select id from receipts order by id limit 1}}/delete
 /?s=to_check
+# photos and files (slice 1b): the capture page of a receipt being read (with its two originals; both modes) and the receipt with them
+/capture/00000000-0000-7000-8000-000000000104
+/capture/00000000-0000-7000-8000-000000000104?m=file
+/r/00000000-0000-7000-8000-000000000104
+# the receipt another person shared with the first one (read-only)
+/r/00000000-0000-7000-8000-000000000199

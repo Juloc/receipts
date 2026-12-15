@@ -28,6 +28,12 @@ public sealed class ReadReceipt : Service<Guid, ReceiptView>
         where receipt_id = $1 and user_id = (select v.user_id from visible_receipts($2) v where v.id = $1) order by position
         """;
 
+    // the originals in order: the files are the owner's, and the person reads them through base's download door, which asks ReceiptFileAccess
+    private const string SourcesSql = """
+        select s.id, s.file_id, s.position, f.name, f.media_type from receipt_sources s join files f on f.id = s.file_id and f.user_id = s.user_id and f.deleted_at is null
+        where s.receipt_id = $1 and s.user_id = (select v.user_id from visible_receipts($2) v where v.id = $1) order by s.position
+        """;
+
     private sealed record Head(Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, decimal? Subtotal, decimal? Rounding, string Payment, string Source,
         decimal? Accepted, byte[]? Fingerprint, DateTimeOffset CreatedAt, bool Shared, bool CanWrite, string[] Reasons, Guid? DuplicateOf);
 
@@ -38,6 +44,7 @@ public sealed class ReadReceipt : Service<Guid, ReceiptView>
             r.GetString(7).Trim(), r.IsDBNull(8) ? null : r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetDecimal(9), r.IsDBNull(10) ? null : r.GetDecimal(10), r.GetString(11), r.GetString(12), r.IsDBNull(13) ? null : r.GetDecimal(13),
             r.IsDBNull(14) ? null : r.GetFieldValue<byte[]>(14), r.GetFieldValue<DateTimeOffset>(15), r.GetBoolean(16), r.GetBoolean(17), r.GetFieldValue<string[]>(18), r.IsDBNull(19) ? null : r.GetGuid(19)), c.In, c.UserId);
         var lines = batch.Add(LinesSql, static r => new ReceiptLineRow(r.GetInt16(0), r.GetString(1), r.GetString(2), r.GetDecimal(3), r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetDecimal(5), r.GetDecimal(6), r.GetString(7)), c.In, c.UserId);
+        var sources = batch.Add(SourcesSql, static r => new SourceRow(r.GetGuid(0), r.GetGuid(1), r.GetInt16(2), r.GetString(3), r.GetString(4)), c.In, c.UserId);
         await batch.RunAsync(c.Ct);
         if (head.Items.Count != 1) return Error.NotFound();
         var h = head.Items[0];
@@ -45,6 +52,6 @@ public sealed class ReadReceipt : Service<Guid, ReceiptView>
         foreach (var l in lines.Items) money.Add(new SumLine(l.Kind, l.Quantity, l.Amount));
         var sums = Sums.Of(money, h.Total, h.Subtotal, h.Rounding, h.Shop.Length > 0, h.Day is not null);
         var accepted = ReceiptStore.Accepted(h.Accepted, h.Fingerprint, sums, Fingerprint.Of(h.Total, h.Currency, money));
-        return new ReceiptView(h.Id, h.Version, h.State, h.Kind, h.Shop, h.Day, h.Time, h.Currency, h.Total, h.Payment, h.Source, h.Accepted, accepted, h.CanWrite, h.Shared, h.CreatedAt, lines.Items, sums, h.Reasons, h.DuplicateOf);
+        return new ReceiptView(h.Id, h.Version, h.State, h.Kind, h.Shop, h.Day, h.Time, h.Currency, h.Total, h.Payment, h.Source, h.Accepted, accepted, h.CanWrite, h.Shared, h.CreatedAt, lines.Items, sums, sources.Items, h.Reasons, h.DuplicateOf);
     }
 }

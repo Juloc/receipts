@@ -74,7 +74,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
     }
 
     /// <summary>A wrong field shows the form again with it named (FORM-02); an error of the whole receipt ("changed in the meantime", "the sums differ") shows the page again with the notice at the top and what was typed kept, never a bare error page.</summary>
-    private static PageResult Answer(Error e) => e.Fields is { Count: > 0 } ? PageResult.From(e) : PageResult.Again(e);
+    private static PageResult Answer(Error e) => e.Kind == ErrorKind.Conflict && e.Fields is not { Count: > 0 } ? PageResult.Again(e) : PageResult.From(e);   // "not found" stays a 404, never the page again
 
     // ---- the page ----
 
@@ -199,6 +199,24 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         return new Card("receipt.sums", [.. parts]);
     }
 
+    /// <summary>The originals in order: a picture is drawn from base's download door (<c>/files/id?inline=1</c>, the same rule of who may read), a PDF is a link to it. "Noch kein Bild" only without any source.</summary>
+    private static IComponent Originals(ReceiptView v)
+    {
+        if (v.Sources.Count == 0)
+            return v.CanWrite && !v.Shared && v.State == ReceiptStates.Reading
+                ? new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text", $"/capture/{v.Id:D}", "receipt.add_original")
+                : new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text");
+        var parts = new List<IComponent>(v.Sources.Count);
+        foreach (var s in v.Sources)
+        {
+            var href = $"/files/{s.FileId:D}?inline=1";
+            parts.Add(s.MediaType == "application/pdf"
+                ? new El(Tag.P, new El(Tag.A, new Text(s.Name)).Set(Attr.Href, href).Set(Attr.Target, "_blank").Set(Attr.Rel, "noopener noreferrer"))
+                : new El(Tag.A, new El(Tag.Img).Set(Attr.Src, href).Set(Attr.Alt, s.Name).Set(Attr.Of("loading"), "lazy").Class("original")).Set(Attr.Href, href).Set(Attr.Target, "_blank").Set(Attr.Rel, "noopener noreferrer"));
+        }
+        return new El(Tag.Div, [.. parts]).Class("originals");
+    }
+
     public override void Define(PageBody page)
     {
         var v = _v;
@@ -206,13 +224,18 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         page.Back("/").Add(new SubLine(v));
         page.Add(new El(Tag.Div, new Capsule("receipt.view", new NavLink("?tab=bon", "receipt.tab_bon", _tab == "bon"), new NavLink("?tab=pos", "receipt.tab_pos", _tab == "pos"))).Class("receipt-tabs"));
 
-        var bon = new El(Tag.Div, new Card("receipt.bon", new EmptyState(Ic.Inbox, "receipt.no_image", "receipt.no_image_text"))).Class("receipt-pane").Class("stack");
+        var bon = new El(Tag.Div, new Card("receipt.bon", Originals(v))).Class("receipt-pane").Class("stack");
         var main = new El(Tag.Div, v.CanWrite ? EditForm() : ReadOnly(), Sums()).Class("receipt-pane").Class("stack");
         if (_tab == "bon") main.Class("off"); else bon.Class("off");
         page.Add(new El(Tag.Div, bon, main).Class("receipt-cols"));
 
         if (!v.CanWrite) return;
-        var bar = new List<IComponent> { new LinkButton($"/r/{v.Id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true, Dialog = true } };
+        // Löschen is the owner's alone (a person the receipt is shared with, even with "darf ändern", cannot delete)
+        var bar = new List<IComponent>();
+        if (!v.Shared)
+        {
+            bar.Add(new LinkButton($"/r/{v.Id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true, Dialog = true });
+        }
         bar.Add(new Button("common.save", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check });
         if (v.State != ReceiptStates.Confirmed) bar.Add(new Button("receipt.confirm", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "confirm", IconName = Ic.CheckCircle });
         page.Add(new ActionBar(null, null, [.. bar]) { Pill = true });
