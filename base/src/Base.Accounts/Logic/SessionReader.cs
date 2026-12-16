@@ -19,6 +19,12 @@ namespace Base.Accounts;
 public sealed class SessionReader(NpgsqlDataSource db)
 {
     /// <summary>
+    /// The person behind the session cookie of a request, by the rule of <see cref="Base.Service.Cookies.ReadSession"/>: the normal cookie first, the framed one (decision 759) only without a normal one and for the own origin or a frame navigation. Null when there is none.
+    /// </summary>
+    public Task<SessionIdentity?> ResolveAsync(Microsoft.AspNetCore.Http.HttpRequest request, Base.Service.AppId app, CancellationToken ct = default) =>
+        Base.Service.Cookies.ReadSession(app, request).Value is { } token ? ResolveAsync(token, ct) : Task.FromResult<SessionIdentity?>(null);
+
+    /// <summary>
     /// The person behind the cookie value, or null when it is unknown, ran out, is blocked, is too long to be one, or is only the hash (the stored value opens nothing). The result has no <c>NewToken</c> ever.
     /// </summary>
     public async Task<SessionIdentity?> ResolveAsync(string token, CancellationToken ct = default)
