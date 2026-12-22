@@ -9,6 +9,6 @@
 .receipt-pane.off { display: none; }
 @media (min-width: 900px) {
   .receipt-tabs { display: none; }
-  .receipt-cols { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.4fr); }
+  .receipt-cols { grid-template-columns: minmax(260px, 0.7fr) minmax(0, 1.4fr); }
   .receipt-pane.off { display: flex; }
 }
