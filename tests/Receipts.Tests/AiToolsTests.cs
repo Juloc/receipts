@@ -317,6 +317,31 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
+    public async Task A_name_the_ai_wrote_teaches_nothing_until_the_person_changes_the_name()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var (id, _) = await Saved(kit, a);
+        // a line as a reading by AI leaves it: a printed text, a name of the AI
+        await Exec(kit, "update receipt_lines set origin = 'ai', raw = 'VOLLMLCH FRISCH 2,18 A', name = 'Vollmilch' where receipt_id = $1", id);
+        async Task Save(string name, string amount)
+        {
+            var form = Form(await Version(kit, id), amount, amount, "confirm");
+            form["l0_name"] = name;
+            Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, form)).StatusCode);
+        }
+        Task<long> Fixes() => Scalar<long>(kit, "select (select count(*) from line_fixes where user_id = $1) + (select count(*) from token_fixes where user_id = $1)", a.Id);
+
+        await Save("Vollmilch", "2,28");
+        Assert.Equal("ai", await Scalar<string>(kit, "select origin from receipt_lines where receipt_id = $1", id));
+        Assert.Equal(0, await Fixes());
+
+        await Save("Vollmilch frisch", "2,28");
+        Assert.Equal("person", await Scalar<string>(kit, "select origin from receipt_lines where receipt_id = $1", id));
+        Assert.True(await Fixes() > 0);
+    }
+
+    [Fact]
     public async Task The_ai_confirms_and_accepts_under_the_persons_checks_and_teaches_nothing()
     {
         var (kit, a, _) = await StartAsync();

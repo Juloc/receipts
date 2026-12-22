@@ -6,7 +6,7 @@ namespace Receipts.Receipts;
 /// <summary>
 /// Saves the head and ALL lines of a receipt in one write. The form carries the version it was made from: a receipt that changed since is the error <c>receipt.changed</c> and nothing is written. The receipt is found and locked
 /// through the caller (their own, or shared with the right to write); every statement then names the owner (DATA-03). A change that alters the fingerprint of the money (R12) takes back what depended on it: an accepted difference, and
-/// a confirmation (the receipt is "to check" again); so does a save that leaves a reason other than a difference (no shop, no day, no total, no lines). A line of the form keeps the printed text, source line and item of the stored line of its row; it stays by whom it was written while kind, name, quantity, unit price and amount are all as they were, else it is <c>origin = 'person'</c> (what learning reads). Returns the new version.
+/// a confirmation (the receipt is "to check" again); so does a save that leaves a reason other than a difference (no shop, no day, no total, no lines). A line of the form keeps the printed text, source line and item of the stored line of its row; it stays by whom it was written while kind, name, quantity, unit price and amount are all as they were, else it is <c>origin = 'person'</c> (what learning reads), except a line of the AI whose name stays, which stays the AI's. Returns the new version.
 /// </summary>
 [NoTool("the AI changes a receipt through change_receipt and change_receipt_lines")]
 public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveReceiptInput, int>
@@ -26,7 +26,8 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
         {
             var o = l.Index >= 0 && l.Index < stored.Count ? stored[l.Index] : null;
             var same = o is not null && o.Kind == l.Kind && o.Name == l.Name && o.Quantity == l.Quantity && o.UnitPrice == l.UnitPrice && o.Amount == l.Amount;
-            return new NewLine(l.Kind, l.Name, l.Quantity, l.UnitPrice, l.Amount, same ? o!.Origin : "person") { Raw = o?.Raw, SourceIndex = o?.SourceIndex, ItemId = o?.ItemId };
+            // a name the AI wrote stays the AI's until the person changes the name itself, so it never teaches (R11)
+            return new NewLine(l.Kind, l.Name, l.Quantity, l.UnitPrice, l.Amount, same ? o!.Origin : o is { Origin: "ai" } && o.Name == l.Name ? "ai" : "person") { Raw = o?.Raw, SourceIndex = o?.SourceIndex, ItemId = o?.ItemId };
         }).ToList();
         var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, clean, lines, "person", clock.GetUtcNow(), zones.For(c.Caller), c.Ct);
         return written.Version;
