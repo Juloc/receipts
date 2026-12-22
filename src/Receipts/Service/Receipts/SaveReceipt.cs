@@ -31,10 +31,10 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
         var now = clock.GetUtcNow();
 
         // the form's row i is the i-th stored line (the version matched, so these are the lines the form was made from)
-        var old = await c.Tx.QueryAsync("select raw, source_index, item_id, origin, kind, name, quantity, unit_price, amount from receipt_lines where receipt_id = $1 and user_id = $2 order by position",
+        var stored = await c.Tx.QueryAsync("select raw, source_index, item_id, origin, kind, name, quantity, unit_price, amount from receipt_lines where receipt_id = $1 and user_id = $2 order by position",
             static r => new OldLine(r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetInt16(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetDecimal(6),
                 r.IsDBNull(7) ? null : r.GetDecimal(7), r.GetDecimal(8)), c.Ct, c.In.Id, row.Owner);
-        var was = clean.Lines.Select(l => l.Index >= 0 && l.Index < old.Count ? old[l.Index] : null).ToList();
+        var was = clean.Lines.Select(l => l.Index >= 0 && l.Index < stored.Count ? stored[l.Index] : null).ToList();
 
         await c.Tx.ExecAsync("delete from receipt_lines where receipt_id = $1 and user_id = $2", c.Ct, c.In.Id, row.Owner);
         if (clean.Lines.Count > 0)
