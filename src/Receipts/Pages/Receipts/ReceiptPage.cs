@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Text;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
@@ -7,17 +9,18 @@ using Base.Ui;
 namespace Receipts.Receipts;
 
 /// <summary>
-/// Beleg A: one receipt as one editor. Wide: the original on the left (a place for the picture until slice 1b), the head, the lines and the sums on the right; a phone shows them as two tabs, "Bon" and "Positionen" (it opens on "Positionen";
-/// the tab is the address <c>?tab=</c>, so it works without script). Head and lines are ONE form (PAGE-01): a save writes both, a line is removed by its tick, and blank lines are skipped. With script a spare line appears at a click and a ticked line is struck
-/// through. "Bestätigen" and "Differenz akzeptieren" save what is typed first and then take their own step. The sums box shows the saved receipt. A person who may only read sees the receipt without a form. Another person's receipt is 404.
+/// Beleg A: one receipt as one page. Wide: the original on the left (base's <c>DocView</c> over the page pictures), the head, the lines in base's <c>LineEditor</c> and the sums on the right; a phone shows them as two tabs, "Bon" and
+/// "Positionen" (it opens on "Positionen"; the tab is the address <c>?tab=</c>, so it works without script). Head and lines are ONE form (PAGE-01): a save writes both, a ticked line is removed, blank lines are skipped, and the line editor gives the row
+/// of every line, so a moved line keeps what was printed on it. "Bestätigen" and "Differenz akzeptieren" save what is typed first and then take their own step; "Nochmal lesen" and "Löschen" take theirs without saving. Amounts are written with the
+/// page language's decimal mark. A person who may only read sees the receipt without a form. Another person's receipt is 404.
 /// </summary>
-// P5: a receipt may have up to 300 lines (ReceiptInput.MaxLines) and every line is a row of five fields, so the editor with its spare lines writes up to about 1 MB; budget-seed.sql seeds one receipt with 300 lines (b2) so the test measures it.
-[Budget(Kb = 1200)]
+// P5: a receipt may have up to 300 lines (ReceiptInput.MaxLines) and every line is a row of five fields, so the editor writes up to about 1 MB; budget-seed.sql seeds one receipt with 300 lines (b2) so the test measures it.
+// Calls and trips: the receipt is one call and one trip; at the first look at originals without page pictures a second call makes them (its own connections, one insert per original).
+[Budget(Calls = 2, Trips = 8, Kb = 1200)]
 [Page("/r/{id:guid}", "receipts.read", MaxBody = 512 * 1024)]
-public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDifference accept, ConfirmReceipt confirm, UndoShownAiChange undo) : Page
+public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, SaveReceipt save, AcceptDifference accept, ConfirmReceipt confirm, UndoShownAiChange undo, RereadOwnReceipt reread, DeleteReceipt delete) : Page
 {
     private const string FormId = "receipt-form";
-    private const int Spares = 3;
 
     private ReceiptView _v = null!;
     private string _tab = "pos";
@@ -27,46 +30,54 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
 
     public override async ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _v = result.Value;
+        if (await Pictures.Read(c, read, pictures, c.RouteGuid("id") ?? Guid.Empty) is not { } view) return;
+        _v = view;
         _tab = c.Query("tab") == "bon" ? "bon" : "pos";
         _mayWrite = _v.CanWrite && c.Allows("receipts.write");
     }
 
-    // ---- the post: save, then (when asked) accept the difference or confirm ----
+    // ---- the post: a step of its own (delete, read again, take back), or save and then (when asked) accept the difference or confirm ----
 
     private static string Field(FormData form, string name) => form.Get(name);
 
-    private static List<LineInput> ReadLines(FormData form)
-    {
-        var lines = new List<LineInput>();
-        for (var i = 0; i < ReceiptInput.MaxLines + 50; i++)
-        {
-            var p = "l" + i.ToString(CultureInfo.InvariantCulture) + "_";
-            if (form.GetAll(p + "kind").Count == 0) break;
-            var name = form.Get(p + "name").Trim();
-            var unit = form.Get(p + "unit").Trim();
-            var amount = form.Get(p + "amount").Trim();
-            if (form.Get("x" + i.ToString(CultureInfo.InvariantCulture)) == "1") continue;                  // the person took this line out
-            if (name.Length == 0 && unit.Length == 0 && amount.Length == 0) continue;                       // a spare line nobody filled
-            lines.Add(new LineInput(i, form.Get(p + "kind"), name, form.Get(p + "qty"), unit, amount));
-        }
-        return lines;
-    }
+    /// <summary>The columns of the line editor, in the order the editor posts them.</summary>
+    private static readonly LineColumn[] Columns =
+    [
+        new("name", "receipt.line_name", LineKind.Text, ReceiptInput.MaxName, Wide: true),
+        new("kind", "receipt.line_kind", LineKind.Choice, Options: [new("item", "receipt.line_item"), new("discount", "receipt.line_discount"), new("deposit", "receipt.line_deposit"), new("deposit_return", "receipt.line_deposit_return")]),
+        new("qty", "receipt.line_qty", LineKind.Number, 12, Start: "1"),
+        new("unit", "receipt.line_unit", LineKind.Money, 14),
+        new("amount", "receipt.line_amount", LineKind.Money, 16),
+    ];
+
+    private static List<LineInput> ReadLines(FormData form) =>
+        [.. LineEditor.Read(form, "l", Columns, ReceiptInput.MaxLines).Select(e => new LineInput(e.Index, e.Values[1], e.Values[0], e.Values[2], e.Values[3], e.Values[4]))];
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var id = c.RouteGuid("id") ?? Guid.Empty;
+        var here = "/r/" + id.ToString("D");
         _ = int.TryParse(Field(form, "version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version);
         _postedVersion = version.ToString(CultureInfo.InvariantCulture);
-        // taking back the AI's change is not a save: what is typed in the form is not written first
-        if (Field(form, "act") == "ai_undo")
+        var act = Field(form, "act");
+        // these three are steps of their own: what is typed in the form is not written first
+        if (act == "ai_undo")
         {
             _ = Guid.TryParse(Field(form, "change"), out var change);
             var undone = await c.Run(undo, new ShownAiChange(id, change, version));
             if (!undone.Ok) return Answer(undone.Error!);
-            return PageResult.Redirect(undone.Value ? "/" : "/r/" + id.ToString("D"), "hint.ai_undone");
+            return PageResult.Redirect(undone.Value ? "/" : here, "hint.ai_undone");
+        }
+        if (act == "delete")
+        {
+            var gone = await c.Run(delete, id);
+            if (!gone.Ok) return Answer(gone.Error!);
+            return PageResult.Redirect("/", "hint.binned", action: new HintAction(here + "/restore", "common.undo", Post: true), item: new HintItem("receipt", id));
+        }
+        if (act == "reread")
+        {
+            var again = await c.Run(reread, new ReceiptAt(id, version));
+            return again.Ok ? PageResult.Redirect(here) : Answer(again.Error!);
         }
         // a browser posts the whole form: the head and the lines are saved first, and the step (accept, confirm) works on what was saved. A post of the version alone takes the step on the receipt as it is.
         if (form.GetAll("shop").Count > 0)
@@ -75,16 +86,16 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
             if (!saved.Ok) { _staleSave = saved.Error!.Kind == ErrorKind.Conflict && saved.Error.Fields is not { Count: > 0 }; return Answer(saved.Error!); }
             version = saved.Value;
         }
-        switch (Field(form, "act"))
+        switch (act)
         {
             case "accept":
                 var accepted = await c.Run(accept, new ReceiptAt(id, version));
-                return accepted.Ok ? PageResult.Redirect("/r/" + id.ToString("D"), "hint.difference_accepted") : Answer(accepted.Error!);
+                return accepted.Ok ? PageResult.Redirect(here, "hint.difference_accepted") : Answer(accepted.Error!);
             case "confirm":
                 var confirmed = await c.Run(confirm, new ReceiptAt(id, version));
-                return confirmed.Ok ? PageResult.Redirect("/r/" + id.ToString("D"), "hint.confirmed") : Answer(confirmed.Error!);
+                return confirmed.Ok ? PageResult.Redirect(here, "hint.confirmed") : Answer(confirmed.Error!);
             default:
-                return PageResult.Redirect("/r/" + id.ToString("D"), "hint.saved");
+                return PageResult.Redirect(here, "hint.saved");
         }
     }
 
@@ -111,78 +122,79 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         public void Write(ref Html h) => Money.Write(ref h, value, currency);
     }
 
-    private bool HasContent(int i) =>
-        Form.Value("l" + i + "_name").Length > 0 || Form.Value("l" + i + "_amount").Length > 0 || Form.Value("l" + i + "_unit").Length > 0;
-
-    private int PostedRows()
+    /// <summary>A part that needs the language of the page while it is written (the decimal mark of an input, the words of a plain attribute).</summary>
+    private sealed class Localised(Func<FormatSpec, TextSet, IComponent> make) : IComponent
     {
-        if (!Form.Entered) return 0;
-        var n = 0;
-        while (n < ReceiptInput.MaxLines + 50 && Form.Value("l" + n + "_kind", "\0") != "\0") n++;
-        return n;
+        public void Write(ref Html h) => make(h.Texts.Format, h.Texts).Write(ref h);
     }
 
-    private static Choice[] LineKinds() =>
-    [
-        new("item", "receipt.line_item"), new("discount", "receipt.line_discount"), new("deposit", "receipt.line_deposit"), new("deposit_return", "receipt.line_deposit_return"),
-    ];
+    private static string Words(TextSet texts, string key) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.Get(key)));
 
-    private IComponent LineRow(int i, ReceiptLineRow? line, bool hidden)
+    private static string Number(decimal? value, string pattern, string mark) => value is { } v ? v.ToString(pattern, CultureInfo.InvariantCulture).Replace(".", mark) : "";
+
+    /// <summary>When and by whom: the moment, then the person's name, or "KI" or "Erkennung".</summary>
+    private sealed class Who(Stamp stamp) : IComponent
     {
-        var p = "l" + i.ToString(CultureInfo.InvariantCulture) + "_";
-        var row = new El(Tag.Div,
-            new FormControl(p + "name", "receipt.line_name", Form, maxLength: ReceiptInput.MaxName, start: line?.Name ?? ""),
-            new El(Tag.Div,
-                new FormSelect(p + "kind", "receipt.line_kind", Form, LineKinds(), line?.Kind ?? "item"),
-                new FormControl(p + "qty", "receipt.line_qty", Form, maxLength: 12, start: line is null ? "1" : ReceiptWords.Small(line.Quantity)).Hint("receipt.line_qty_hint"),
-                new FormControl(p + "unit", "receipt.line_unit", Form, maxLength: 14, start: ReceiptWords.Small(line?.UnitPrice)),
-                new FormControl(p + "amount", "receipt.line_amount", Form, maxLength: 16, start: line is null ? "" : ReceiptWords.Amount(line.Amount))).Class("rline-grid"),
-            new FormCheck("x" + i.ToString(CultureInfo.InvariantCulture), "receipt.line_remove", Form)).Class("rline");
-        if (hidden) { row.Class("spare"); row.Flag(Attr.Hidden); }
-        return row;
+        public void Write(ref Html h)
+        {
+            h.At(stamp.At);
+            if (stamp.By == "ai") { h.Text(" · "); h.T("who.ai"); }
+            else if (stamp.By == "reading") { h.Text(" · "); h.T("who.reading"); }
+            else if (stamp.By == "person" && stamp.Name is { Length: > 0 } name) { h.Text(" · "); h.Text(name); }
+        }
     }
+
+    private IComponent History() => new Facts(("receipt.created", new Who(_v.Created)), ("receipt.changed_last", new Who(_v.Changed)));
 
     private IComponent EditForm()
     {
         var v = _v;
-        var head = new Card("receipt.head",
-            new FormControl("shop", "receipt.shop", Form, maxLength: 200, start: v.Shop).Hints("off"),
-            new FieldPair(
-                new FormControl("day", "receipt.day", Form, ControlKind.Date, start: v.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
-                new FormControl("time", "receipt.time", Form, ControlKind.Time, start: v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "")),
-            new FieldPair(
-                new FormSelect("payment", "receipt.payment", Form, [new("", "receipt.payment_none"), new("card", "receipt.payment_card"), new("cash", "receipt.payment_cash"), new("other", "receipt.payment_other")], v.Payment),
-                new FormSelect("kind", "receipt.kind", Form, [new("receipt", "receipt.kind_receipt"), new("invoice", "receipt.kind_invoice"), new("order", "receipt.kind_order")], v.Kind)),
-            new FieldPair(
-                new FormControl("total", "receipt.total", Form, maxLength: 16, start: ReceiptWords.Amount(v.Total)).Hint("receipt.total_hint"),
-                new FormControl("currency", "receipt.currency", Form, maxLength: 3, start: v.Currency)));
-
-        // the lines: the saved ones, then one spare line in view and two that script shows (without script the next save brings the next spare)
-        var rows = new List<IComponent>();
-        var spareCap = Math.Min(Spares, ReceiptInput.MaxLines - v.Lines.Count);
-        var total = Math.Max(v.Lines.Count + Math.Max(spareCap, 0), PostedRows());
-        for (var i = 0; i < total; i++)
+        var fields = new Localised((format, _) =>
         {
-            var line = i < v.Lines.Count ? v.Lines[i] : null;
-            var hidden = line is null && i > v.Lines.Count && !HasContent(i);
-            rows.Add(LineRow(i, line, hidden));
-        }
-        var lineCard = new Card("receipt.lines",
-            new El(Tag.Div, rows.ToArray()).Class("rlines"),
-            new AddLineButton());
+            var mark = format.Decimal;
+            var head = new Card("receipt.head",
+                new FormControl("shop", "receipt.shop", Form, maxLength: 200, start: v.Shop).Hints("off"),
+                new FieldPair(
+                    new FormControl("day", "receipt.day", Form, ControlKind.Date, start: v.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
+                    new FormControl("time", "receipt.time", Form, ControlKind.Time, start: v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "")),
+                new FieldPair(
+                    new FormSelect("payment", "receipt.payment", Form, [new("", "receipt.payment_none"), new("card", "receipt.payment_card"), new("cash", "receipt.payment_cash"), new("other", "receipt.payment_other")], v.Payment),
+                    new FormSelect("kind", "receipt.kind", Form, [new("receipt", "receipt.kind_receipt"), new("invoice", "receipt.kind_invoice"), new("order", "receipt.kind_order")], v.Kind)),
+                new FieldPair(
+                    new FormControl("total", "receipt.total", Form, maxLength: 16, start: Number(v.Total, "0.00", mark)).Hint("receipt.total_hint"),
+                    new FormControl("currency", "receipt.currency", Form, maxLength: 3, start: v.Currency)),
+                History());
+
+            var rows = v.Lines.Select(l => new[] { l.Name, l.Kind, Number(l.Quantity, "0.####", mark), Number(l.UnitPrice, "0.####", mark), Number(l.Amount, "0.00", mark) }).ToList();
+            Span<char> sum = stackalloc char[Format.BufferSize];
+            var lines = new LineEditor("l", "receipt.lines", Form, Columns, rows, ReceiptInput.MaxLines)
+            {
+                SumColumn = "amount", SumText = new string(sum[..Format.Number(sum, (double)v.Sums.LineTotal, 2, format)]), SumSuffix = ReceiptWords.Sign(v.Currency),
+            };
+            return new El(Tag.Div, head, new Card("receipt.lines", lines)).Class("stack");
+        });
 
         return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", _staleSave ? _postedVersion : v.Version.ToString(CultureInfo.InvariantCulture)),
-            // the first button of the form is what Enter sends: a save, never the step of the sums box
+            // the first button of the form is what Enter sends: a save, never a step of its own
             new El(Tag.Div, new Button("common.save") { Name = "act", Value = "save" }).Flag(Attr.Hidden),
-            new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), head, lineCard) { Id = FormId };
+            new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), fields) { Id = FormId };
     }
 
     private IComponent ReadOnly()
     {
         var v = _v;
-        var facts = new Facts(("receipt.shop", new Text(v.Shop)), ("receipt.total", v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")));
+        var facts = new Facts(("receipt.shop", new Text(v.Shop)), ("receipt.total", v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")), ("receipt.created", new Who(v.Created)), ("receipt.changed_last", new Who(v.Changed)));
         var lines = v.Lines.Select(l => new ValueLine(new Text(l.Name), new MoneyText(l.Amount, v.Currency))).ToArray();
         return new El(Tag.Div, new Card("receipt.head", facts), new Card("receipt.lines", new ValuesBox(lines))).Class("stack");
+    }
+
+    /// <summary>A receipt that is being read says so; the script refreshes the page once when the reading is done. A capture that is not finished leads back to it.</summary>
+    private IComponent? ReadingNotice()
+    {
+        var v = _v;
+        if (v.State != ReceiptStates.Reading) return null;
+        if (v.ReadDue) return new El(Tag.Div, new Notice("", new T("receipt.reading_now"))).Set(Attr.Data("reading"), v.Id.ToString("D"));
+        return _mayWrite && !v.Shared ? new Notice("", new El(Tag.P, new T("receipt.capture_open")), new LinkButton($"/capture/{v.Id:D}", "receipts.photo", ButtonKind.Outline) { IconName = Ic.Image }) : null;
     }
 
     private IComponent Sums()
@@ -204,7 +216,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
             parts.Add(new Notice("", new El(Tag.P, new AiSentence("receipt.ai_" + (change.Kind == "lines" ? "lines_changed" : change.Kind), change.At))));
             if (_mayWrite) parts.Add(new El(Tag.Div, new Button("receipt.ai_undo", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "ai_undo" }));
         }
-        else if (!v.Shared && v.Lines.Count(l => l.Origin == "ai") is var byAi and > 0) parts.Add(new El(Tag.P, new AiLineCount(byAi)).Class("muted"));
+        else if (!v.Shared && v.Lines.Count(l => l.Origin == "ai") is var byAi and > 0) parts.Add(new El(Tag.P, new AiLineCount(byAi)));
         var lines = new List<ValueLine>
         {
             new(new T("receipt.sum_total"), v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")),
@@ -217,7 +229,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
             if (v.DifferenceAccepted) parts.Add(new Notice("ok", new T("receipt.difference_accepted")));
             else if (_mayWrite) parts.Add(new El(Tag.Div, new Button("receipt.accept", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "accept" }));
         }
-        if (_mayWrite) parts.Add(new El(Tag.P, new T("receipt.sums_saved")).Class("muted"));
+        if (_mayWrite) parts.Add(new El(Tag.P, new T("receipt.sums_saved")));
         return new Card("receipt.sums", [.. parts]);
     }
 
@@ -241,22 +253,19 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         }
     }
 
-    /// <summary>The originals in order: a picture is drawn from base's download door (<c>/files/id?inline=1</c>, the same rule of who may read), a PDF is a link to it. "Noch kein Bild" only without any source.</summary>
-    private IComponent Originals(ReceiptView v)
+    /// <summary>
+    /// The originals: the page pictures in base's document view (a tap opens the full view), without any original the empty state with "Foto" as long as it can still be added. Originals that cannot be drawn are offered as files.
+    /// </summary>
+    private IComponent Original()
     {
+        var v = _v;
         if (v.Sources.Count == 0)
-            return _mayWrite && !v.Shared && v.State == ReceiptStates.Reading
+            return new Card("receipt.bon", _mayWrite && !v.Shared && v.State == ReceiptStates.Reading
                 ? new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text", $"/capture/{v.Id:D}", "receipt.add_original")
-                : new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text");
-        var parts = new List<IComponent>(v.Sources.Count);
-        foreach (var s in v.Sources)
-        {
-            var href = $"/files/{s.FileId:D}?inline=1";
-            parts.Add(s.MediaType == "application/pdf"
-                ? new El(Tag.P, new El(Tag.A, new Text(s.Name)).Set(Attr.Href, href).Set(Attr.Target, "_blank").Set(Attr.Rel, "noopener noreferrer"))
-                : new El(Tag.A, new El(Tag.Img).Set(Attr.Src, href).Set(Attr.Alt, s.Name).Set(Attr.Of("loading"), "lazy").Class("original")).Set(Attr.Href, href).Set(Attr.Target, "_blank").Set(Attr.Rel, "noopener noreferrer"));
-        }
-        return new El(Tag.Div, [.. parts]).Class("originals");
+                : new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text"));
+        if (Pictures.Of(v) is { Length: > 0 } pages)
+            return new Localised((_, texts) => new DocView("bon", v.Shop.Length > 0 ? v.Shop : Words(texts, "receipt.untitled"), pages) { FullHref = $"/r/{v.Id:D}/original" });
+        return new Card("receipt.bon", new RowList(v.Sources.Select(s => (IComponent)new ListRow(new Lead("file"), new Text(s.Name), null) { Href = $"/files/{s.FileId:D}" }).ToArray()));
     }
 
     public override void Define(PageBody page)
@@ -267,34 +276,26 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         if (_staleSave) page.Add(new El(Tag.P, new LinkButton("/r/" + v.Id.ToString("D"), "receipt.reload", ButtonKind.Outline) { IconName = Ic.Refresh }));
         page.Add(new El(Tag.Div, new Capsule("receipt.view", new NavLink("?tab=bon", "receipt.tab_bon", _tab == "bon"), new NavLink("?tab=pos", "receipt.tab_pos", _tab == "pos"))).Class("receipt-tabs"));
 
-        var bon = new El(Tag.Div, new Card("receipt.bon", Originals(v))).Class("receipt-pane").Class("stack");
-        var main = new El(Tag.Div, _mayWrite ? EditForm() : ReadOnly(), Sums()).Class("receipt-pane").Class("stack");
+        var bon = new El(Tag.Div, Original()).Class("receipt-pane").Class("stack");
+        var right = new List<IComponent>(3);
+        if (ReadingNotice() is { } reading) right.Add(reading);
+        right.Add(_mayWrite ? EditForm() : ReadOnly());
+        right.Add(Sums());
+        var main = new El(Tag.Div, [.. right]).Class("receipt-pane").Class("stack");
         if (_tab == "bon") main.Class("off"); else bon.Class("off");
         page.Add(new El(Tag.Div, bon, main).Class("receipt-cols"));
 
         if (!_mayWrite) return;
-        // Löschen is the owner's alone (a person the receipt is shared with, even with "darf ändern", cannot delete)
         var bar = new List<IComponent>();
+        if (v.State != ReceiptStates.Confirmed) bar.Add(new Button("receipt.confirm", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "confirm", IconName = Ic.CheckCircle });
+        bar.Add(new Button("common.save", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check });
+        // reading again and deleting are the owner's alone (a person the receipt is shared with, even with "darf ändern", can do neither)
         if (!v.Shared)
         {
-            bar.Add(new LinkButton($"/r/{v.Id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true, Dialog = true });
+            if (v.Sources.Count > 0 && v.State != ReceiptStates.Reading)
+                bar.Add(new Button(v.HandChanged ? "receipt.reread_changed" : "receipt.reread", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "reread", IconName = Ic.Refresh, InMenu = true });
+            bar.Add(new Button("common.delete", ButtonKind.QuietDanger) { FormId = FormId, Name = "act", Value = "delete", IconName = Ic.Trash, InMenu = true });
         }
-        bar.Add(new Button("common.save", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check });
-        if (v.State != ReceiptStates.Confirmed) bar.Add(new Button("receipt.confirm", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "confirm", IconName = Ic.CheckCircle });
         page.Add(new ActionBar(null, null, [.. bar]) { Pill = true });
-    }
-
-    /// <summary>The button that shows the next spare line; it is hidden and only script shows it (without script a save brings the next spare line).</summary>
-    private sealed class AddLineButton : IComponent
-    {
-        private static readonly Attr DataAdd = Attr.Data("add-line");
-
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("wide"u8); h.Set(Attr.Type, "button"); h.Flag(DataAdd); h.Flag(Attr.Hidden);
-            Icon.Write(ref h, Ic.Plus);
-            h.T("receipt.add_line");
-            h.Close(Tag.Button);
-        }
     }
 }

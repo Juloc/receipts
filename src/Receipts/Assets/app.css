@@ -2,25 +2,13 @@
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
 :root { --accent-hue: 299; }
 
-/* Belege: the editor of a receipt. Two panes side by side on a wide screen; on a phone they are the tabs "Bon" and "Positionen" (the address ?tab=). */
+/* Belege: the two panes of a receipt. Side by side on a wide screen (the original narrower than the lines); on a phone they are the tabs "Bon" and "Positionen" (the address ?tab=). */
 .receipt-tabs { display: block; }
 .receipt-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .receipt-cols > * { min-width: 0; }
 .receipt-pane.off { display: none; }
 @media (min-width: 900px) {
   .receipt-tabs { display: none; }
-  .receipt-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .receipt-cols { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.4fr); }
   .receipt-pane.off { display: flex; }
 }
-/* one line of the receipt: the name over a row of kind, quantity, unit price and amount; two columns on a phone, four wide */
-.rlines { display: flex; flex-direction: column; gap: var(--s4); }
-.rline { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--glass-edge); }
-.rline[hidden] { display: none; }
-.rline-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.rline-grid > * { min-width: 0; }
-@media (min-width: 560px) { .rline-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.rline.removed .field:not(:last-child), .rline.removed .rline-grid { opacity: 0.45; text-decoration: line-through; }
-/* the originals of a receipt (photos and PDF links) in the left pane: as wide as the pane, never wider; the tall ones scroll with the page */
-.originals { display: flex; flex-direction: column; gap: var(--s3); }
-.originals a { display: block; }
-.originals .original { display: block; width: 100%; height: auto; border-radius: var(--r-m); }

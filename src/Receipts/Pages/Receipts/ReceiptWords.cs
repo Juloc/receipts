@@ -1,4 +1,3 @@
-using System.Globalization;
 using Base.Ui;
 
 namespace Receipts.Receipts;
@@ -19,8 +18,11 @@ internal static class ReceiptWords
         if (state == ReceiptStates.Confirmed) return "ok";
         if (state == ReceiptStates.Reading) return "no";
         if (state == ReceiptStates.Failed) return "danger";
-        return "accent";
+        return "warn";
     }
+
+    /// <summary>The sign of a currency as it is written after an amount: the euro as its sign, any other as its code.</summary>
+    public static string Sign(string currency) => currency == "EUR" ? "€" : currency;
 
     public static string Lines(int n) { if (n == 1) return "receipts.lines_one"; return "receipts.lines_other"; }
 
@@ -30,12 +32,6 @@ internal static class ReceiptWords
         if (state == ReceiptStates.Failed) return Ic.Alert;
         return Ic.Inbox;
     }
-
-    /// <summary>The input text of an amount: invariant, two decimals (the form reads both marks back, R1).</summary>
-    public static string Amount(decimal? value) => value is { } v ? v.ToString("0.00", CultureInfo.InvariantCulture) : "";
-
-    /// <summary>A quantity or a unit price without trailing zeros.</summary>
-    public static string Small(decimal? value) => value is { } v ? v.ToString("0.####", CultureInfo.InvariantCulture) : "";
 }
 
 /// <summary>An amount of money written for reading: the number as the language writes it, then the currency's sign (the euro as a sign, any other as its code).</summary>
@@ -45,6 +41,6 @@ internal static class Money
     {
         h.Num((double)value, 2);
         h.Text(" ");
-        h.Text(currency == "EUR" ? "€" : currency);
+        h.Text(ReceiptWords.Sign(currency));
     }
 }

@@ -1,20 +1,18 @@
-// Belege: the editor of a receipt works without this file (PAGE-01). With it, "Add line" shows the next spare line and a ticked line is struck through (also when the page comes back with it ticked).
-(() => {
-  const form = document.getElementById('receipt-form');
-  if (!form) return;
-  const add = form.querySelector('[data-add-line]');
-  const spares = () => [...form.querySelectorAll('.rline.spare[hidden]')];
-  const sync = () => { if (add) add.hidden = spares().length === 0; };
-  if (add) {
-    add.addEventListener('click', () => {
-      const next = spares()[0];
-      if (next) { next.hidden = false; const field = next.querySelector('input'); if (field) field.focus(); }
-      sync();
-    });
-    sync();
-  }
-  const strike = (box) => { if (box instanceof HTMLInputElement && box.type === 'checkbox' && /^x\d+$/.test(box.name)) box.closest('.rline')?.classList.toggle('removed', box.checked); };
-  form.addEventListener('change', (event) => strike(event.target));
-  // the page comes back with ticked lines after a refused save: they are struck from the start (P17)
-  form.querySelectorAll('input[type=checkbox]').forEach(strike);
-})();
+// Belege: the receipt page works without this file (PAGE-01). While a receipt is being read, it refreshes once when the reading is done, unless somebody has typed something.
+import { subscribe } from '../c/stream.js';
+
+const box = document.querySelector('[data-reading]');
+if (box) {
+  const id = box.dataset.reading;
+  let typed = false, done = false;
+  document.getElementById('receipt-form')?.addEventListener('input', () => { typed = true; });
+  const refresh = () => { if (!typed && !done) { done = true; location.reload(); } };
+  subscribe('/api/live/receipts', 'read', (data) => { if (String(data).trim() === id) refresh(); });
+  // the reading may have ended between the writing of the page and the start of the stream: ask once
+  setTimeout(async () => {
+    try {
+      const answer = await fetch(location.href, { headers: { Accept: 'text/html' } });
+      if (answer.ok && !(await answer.text()).includes(`data-reading="${id}"`)) refresh();
+    } catch { /* the stream still tells */ }
+  }, 3000);
+}
