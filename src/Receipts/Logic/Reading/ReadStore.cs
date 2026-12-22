@@ -15,7 +15,7 @@ internal static class ReadStore
 {
     public static async ValueTask<ReadTarget?> LoadAsync(SqlTx tx, Guid receipt, CancellationToken ct)
     {
-        var head = await tx.QueryAsync("select user_id, state, version, (created_at at time zone 'UTC')::date from receipts where id = $1",
+        var head = await tx.QueryAsync("select user_id, state, version, (created_at at time zone 'UTC')::date from receipts where id = $1 and deleted_at is null",
             static r => (Owner: r.GetGuid(0), State: r.GetString(1), Version: r.GetInt32(2), Day: DateOnly.FromDateTime(r.GetDateTime(3))), ct, receipt);
         if (head.Count != 1) return null;
         var h = head[0];
@@ -35,7 +35,7 @@ internal static class ReadStore
         if ((p.ShopId is null && string.IsNullOrWhiteSpace(p.ShopName)) || p.Day is null || p.Total is null || (p.ReceiptNo is null && p.Time is null)) return null;
         var rows = await tx.QueryAsync("""
             select d.id from receipts d left join shops s on s.id = d.shop_id
-            where d.user_id = $1 and d.id <> $2 and d.day = $4 and d.total = $5
+            where d.user_id = $1 and d.deleted_at is null and d.id <> $2 and d.day = $4 and d.total = $5
               and (d.shop_id = $3 or lower(d.shop_text) = lower($8::text) or lower(s.name) = lower($8::text) or lower(d.shop_text) = (select lower(k.name) from shops k where k.id = $3))
               and (($6::text is not null and d.receipt_no = $6) or ($7::time is not null and d.time = $7)) order by d.created_at limit 1
             """, static r => r.GetGuid(0), ct, owner, receipt, p.ShopId, p.Day, p.Total, p.ReceiptNo, p.Time, p.ShopName);
@@ -59,7 +59,7 @@ internal static class ReadStore
                 shop_origin = case when $4::uuid is null and $5::text is null then null else 'parser' end, layout = $17::jsonb,
                 day = $6, time = $7, total = $8, subtotal = $9, rounding = $10, paid = $11, receipt_no = $12, reader = $13, certainty = $14, reasons = $15,
                 sort_day = coalesce($6::date, sort_day), updated_at = $16
-            where id = $1 and user_id = $2 and state = 'reading' and version = $3 returning version
+            where id = $1 and user_id = $2 and deleted_at is null and state = 'reading' and version = $3 returning version
             """, static r => r.GetInt32(0), ct, receipt, owner, version, p.ShopId, p.ShopName, p.Day, p.Time, p.Total, p.Subtotal, p.Rounding, p.Paid, p.ReceiptNo, rung, p.MinPriceConfidence, reasons.ToArray(), now,
             p.Layout is null ? null : JsonSerializer.Serialize(p.Layout, JsonSerializerOptions.Web));
         if (moved.Count != 1) return false;
@@ -84,8 +84,12 @@ internal static class ReadStore
     public static async ValueTask<bool> WriteFailedAsync(SqlTx tx, Guid receipt, Guid owner, int version, string code, DateTimeOffset now, CancellationToken ct) =>
         (await tx.QueryAsync("""
             update receipts set state = 'failed', version = version + 1, reasons = array[$4]::text[], updated_at = $5
-            where id = $1 and user_id = $2 and state = 'reading' and version = $3 returning version
+            where id = $1 and user_id = $2 and deleted_at is null and state = 'reading' and version = $3 returning version
             """, static r => r.GetInt32(0), ct, receipt, owner, version, code, now)).Count == 1;
+
+    /// <summary>True when the receipt is in the bin: the reading writes nothing for it, not even its run.</summary>
+    public static async ValueTask<bool> BinnedAsync(SqlTx tx, Guid receipt, Guid owner, CancellationToken ct) =>
+        (await tx.QueryAsync("select 1 from receipts where id = $1 and user_id = $2 and deleted_at is not null", static r => r.GetInt32(0), ct, receipt, owner)).Count > 0;
 
     /// <summary>The reasons of a receipt that waits: the checks' codes and the sums' own, written once more after the lines were weighed.</summary>
     public static ValueTask<int> SetReasonsAsync(SqlTx tx, Guid receipt, Guid owner, IReadOnlyList<string> reasons, CancellationToken ct) =>

@@ -80,6 +80,16 @@ internal static class LearningStore
         return id;
     }
 
+    // forgetting one learned thing, for the delete services and the AI alike: the row as it was (json), or null when the person has no such row
+    public static async ValueTask<string?> ForgetSignAsync(SqlTx tx, Guid person, Guid id, CancellationToken ct) =>
+        (await tx.QueryAsync("delete from shop_signs g where id = $1 and user_id = $2 returning to_jsonb(g)::text", static r => r.GetString(0), ct, id, person)).FirstOrDefault();
+
+    public static async ValueTask<string?> ForgetLineFixAsync(SqlTx tx, Guid person, Guid shop, string rawNorm, CancellationToken ct) =>
+        (await tx.QueryAsync("delete from line_fixes f where user_id = $1 and shop_id = $2 and raw_norm = $3 returning to_jsonb(f)::text", static r => r.GetString(0), ct, person, shop, rawNorm)).FirstOrDefault();
+
+    public static async ValueTask<string?> ForgetTokenFixAsync(SqlTx tx, Guid person, Guid shop, string wrong, string right, CancellationToken ct) =>
+        (await tx.QueryAsync("""delete from token_fixes f where user_id = $1 and shop_id = $2 and wrong = $3 and "right" = $4 returning to_jsonb(f)::text""", static r => r.GetString(0), ct, person, shop, wrong, right)).FirstOrDefault();
+
     /// <summary>The parser's inputs for one person: the built-in and their own signs, their own fixes, the profiles of the chains and of their own shops.</summary>
     public static async ValueTask<Learned> ForParserAsync(SqlTx tx, Guid person, CancellationToken ct)
     {
@@ -102,7 +112,7 @@ internal static class LearningStore
         // An own shop learns from its owner's receipts alone.
         var samples = await tx.QueryAsync("""
             select r.layout::text from receipts r join shops s on s.id = r.shop_id
-            where r.shop_id = $1 and (s.user_id is null or r.user_id = s.user_id) and r.confirmed_by = 'person' and r.reader in ('text','ocr') and r.layout is not null
+            where r.shop_id = $1 and (s.user_id is null or r.user_id = s.user_id) and r.deleted_at is null and r.confirmed_by = 'person' and r.reader in ('text','ocr') and r.layout is not null
             order by r.confirmed_at desc limit $2
             """, static r => JsonSerializer.Deserialize<LayoutSample>(r.GetString(0), JsonSerializerOptions.Web)!, ct, shopId, Learning.LastReceipts);
         if (Learning.Rebuild(shopId, samples) is not { } profile)

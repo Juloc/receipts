@@ -20,7 +20,7 @@ public sealed class FinishCapture(FileDisk disk, TimeProvider clock, Jobs jobs) 
 
     protected override async ValueTask<Result<FinishResult>> Run(Call<Guid> c)
     {
-        var owned = await c.Tx.QueryAsync("select version from receipts where id = $1 and user_id = $2 and state = 'reading' for update", static r => r.GetInt32(0), c.Ct, c.In, c.UserId);
+        var owned = await c.Tx.QueryAsync("select version from receipts where id = $1 and user_id = $2 and state = 'reading' and deleted_at is null for update", static r => r.GetInt32(0), c.Ct, c.In, c.UserId);
         if (owned.Count != 1) return Error.NotFound();
         var sources = await c.Tx.QueryAsync("select id, file_id from receipt_sources where receipt_id = $1 and user_id = $2 order by position", static r => (Id: r.GetGuid(0), File: r.GetGuid(1)), c.Ct, c.In, c.UserId);
         var now = clock.GetUtcNow();

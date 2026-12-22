@@ -50,9 +50,16 @@ internal static partial class ReceiptInput
             if (Amounts.Parse(i.Total) is { } t) total = t;
             else v.Fail("total", Validator.NotValid);
         }
-        if (i.Lines.Count > MaxLines) v.Fail("lines", Validator.OutOfRange);
-        var lines = new List<CleanLine>(Math.Min(i.Lines.Count, MaxLines));
-        foreach (var l in i.Lines.Take(MaxLines))
+        var lines = CleanLines(i.Lines, v);
+        return v.Ok ? (new CleanReceipt(shop, day, time, kind, payment.Length == 0 ? null : payment, i.Currency!, total, lines), v) : (null, v);
+    }
+
+    /// <summary>The lines of a save, the same for the person's form and the AI's lines.</summary>
+    public static List<CleanLine> CleanLines(IReadOnlyList<LineInput> input, Validator v)
+    {
+        if (input.Count > MaxLines) v.Fail("lines", Validator.OutOfRange);
+        var lines = new List<CleanLine>(Math.Min(input.Count, MaxLines));
+        foreach (var l in input.Take(MaxLines))
         {
             var p = "l" + l.Index.ToString(CultureInfo.InvariantCulture) + "_";
             var lkind = v.OneOf(p + "kind", l.Kind, LineKinds);
@@ -75,6 +82,6 @@ internal static partial class ReceiptInput
             else v.Fail(p + "amount", Validator.NotValid);
             lines.Add(new CleanLine(l.Index, lkind, name, qty, unit, amount));
         }
-        return v.Ok ? (new CleanReceipt(shop, day, time, kind, payment.Length == 0 ? null : payment, i.Currency!, total, lines), v) : (null, v);
+        return lines;
     }
 }

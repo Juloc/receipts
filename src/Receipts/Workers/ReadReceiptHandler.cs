@@ -100,7 +100,11 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
             var checks = SureChecks.Reasons(parsed, context);
             var now = clock.GetUtcNow();
             reasons = checks;
-            if (!await ReadStore.WriteReadAsync(tx, receipt, target.Owner, version, rung, parsed, checks, now, ct)) outcome = "stale";
+            if (!await ReadStore.WriteReadAsync(tx, receipt, target.Owner, version, rung, parsed, checks, now, ct))
+            {
+                if (await ReadStore.BinnedAsync(tx, receipt, target.Owner, ct)) return;
+                outcome = "stale";
+            }
             else
             {
                 var row = await ReceiptStore.LockAsync(tx, receipt, target.Owner, ct) ?? throw new InvalidOperationException("The receipt is gone.");
@@ -117,6 +121,7 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
                     outcome = ReceiptStates.ToCheck;
                 }
             }
+            if (outcome != "stale") await AiUndoStore.ReadingWroteAsync(tx, receipt, target.Owner, version, ct);
             var result = JsonSerializer.Serialize(new { outcome, reasons });
             await ReadStore.WriteRunAsync(tx, receipt, target.Owner, rung, engine, parsed.MinPriceConfidence, (int)watch.ElapsedMilliseconds, ReadMap.LinesJson(lines), result, now, ct);
             await tx.CommitAsync(ct);
@@ -133,6 +138,8 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
         {
             var now = clock.GetUtcNow();
             written = await ReadStore.WriteFailedAsync(tx, receipt, target.Owner, version, code, now, ct);
+            if (!written && await ReadStore.BinnedAsync(tx, receipt, target.Owner, ct)) return;
+            if (written) await AiUndoStore.ReadingWroteAsync(tx, receipt, target.Owner, version, ct);
             await ReadStore.WriteRunAsync(tx, receipt, target.Owner, "none", "none", null, 0, null, JsonSerializer.Serialize(new { outcome = written ? ReceiptStates.Failed : "stale", code }), now, ct);
             await tx.CommitAsync(ct);
         }

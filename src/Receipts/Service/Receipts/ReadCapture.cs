@@ -9,7 +9,7 @@ public sealed class ReadCapture : Service<Guid, CaptureView>
 {
     public override ServiceInfo Info => new(Op.Read, "receipts.write");
 
-    private const string StateSql = "select state from receipts where id = $1 and user_id = $2";
+    private const string StateSql = "select state from receipts where id = $1 and user_id = $2 and deleted_at is null";
 
     private const string SourcesSql = """
         select s.id, s.file_id, s.position, f.name, f.media_type from receipt_sources s join files f on f.id = s.file_id and f.user_id = s.user_id and f.deleted_at is null
@@ -18,7 +18,7 @@ public sealed class ReadCapture : Service<Guid, CaptureView>
 
     // a file with this receipt's key that is no source of anybody; Other: the receipt that already has the same bytes
     private const string StraysSql = """
-        select f.id, f.name, (select s.receipt_id from receipt_sources s where s.user_id = f.user_id and s.sha256 = f.sha256 limit 1)
+        select f.id, f.name, (select s.receipt_id from receipt_sources s where s.user_id = f.user_id and s.sha256 = f.sha256 and not s.binned limit 1)
         from files f where f.user_id = $2 and f.owner_key = 'receipt:' || $1::text and f.deleted_at is null
           and not exists (select 1 from receipt_sources s where s.file_id = f.id) order by f.created_at
         """;

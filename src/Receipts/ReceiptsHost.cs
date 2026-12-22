@@ -61,6 +61,9 @@ public static class ReceiptsHost
         // the reading: base's OCR (OCR-01) and the handler of the job kind receipt.read (ARCHITECTURE section 3)
         builder.Services.AddBaseOcr();
         builder.Services.AddSingleton<Base.Web.IJobHandler, global::Receipts.Reading.ReadReceiptHandler>();
+        // the bin of receipts is emptied by the app itself: files and signs go with a receipt (decision 28)
+        builder.Services.AddSingleton<global::Receipts.Workers.PurgeReceiptsWorker>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<global::Receipts.Workers.PurgeReceiptsWorker>());
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

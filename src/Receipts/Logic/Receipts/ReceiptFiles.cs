@@ -26,7 +26,7 @@ public sealed class ReceiptFiles(NpgsqlDataSource db, ILogger<ReceiptFiles> log)
             // the observer is a seam of the base that carries no transaction: the one statement set below takes the receipt's lock itself
             await using var connection = await db.OpenConnectionAsync(ct);
             await using var tx = await connection.BeginTransactionAsync(ct);
-            await using (var lockCmd = new NpgsqlCommand("select 1 from receipts where id = $1 and user_id = $2 and state = 'reading' for update", connection, tx))
+            await using (var lockCmd = new NpgsqlCommand("select 1 from receipts where id = $1 and user_id = $2 and state = 'reading' and deleted_at is null for update", connection, tx))
             {
                 Add(lockCmd, receipt, file.UserId);
                 if (await lockCmd.ExecuteScalarAsync(ct) is null) return;

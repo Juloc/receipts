@@ -1,3 +1,4 @@
+using Base.Core;
 using Base.Data;
 using Npgsql;
 
@@ -28,7 +29,7 @@ internal static class ReceiptStore
         if (await WritableOwnerAsync(tx, receipt, caller, ct) is not { } owner) return null;
         var rows = await tx.QueryAsync("""
             select version, state, total, currency, subtotal, rounding, (coalesce(shop_text, '') <> '' or shop_id is not null), day is not null, accepted_difference, fingerprint
-            from receipts where id = $1 and user_id = $2 for update
+            from receipts where id = $1 and user_id = $2 and deleted_at is null for update
             """,
             r => new LockedReceipt(owner, r.GetInt32(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetDecimal(2), r.GetString(3).Trim(), r.IsDBNull(4) ? null : r.GetDecimal(4), r.IsDBNull(5) ? null : r.GetDecimal(5),
                 r.GetBoolean(6), r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetFieldValue<byte[]>(9)), ct, receipt, owner);
@@ -52,7 +53,34 @@ internal static class ReceiptStore
         accepted is { } a && sums.Difference is { } d && a == d && stored is { } f && f.AsSpan().SequenceEqual(fingerprint);
 
     /// <summary>
-    /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show, and a person's confirm teaches the reader (<see cref="LearningStore"/>). The caller has locked the row and checked the sums. Returns the new version.
+    /// What a confirm checks, for the person's and the AI's confirm alike, on a locked receipt whose version the caller has compared: not confirmed yet, not being read, no reason but a difference, and a difference only when exactly this one was accepted (R4).
+    /// </summary>
+    public static async ValueTask<Result<(SumsResult Sums, byte[] Fingerprint)>> ConfirmableAsync(SqlTx tx, Guid id, LockedReceipt row, CancellationToken ct)
+    {
+        if (row.State == ReceiptStates.Confirmed) return Error.Conflict("receipt.already_confirmed", "The receipt is confirmed already.");
+        if (row.State is ReceiptStates.Reading or ReceiptStates.Failed) return Error.Conflict("receipt.not_ready", "The receipt cannot be confirmed yet.");
+        var (sums, print) = Weigh(row, await LinesAsync(tx, id, row.Owner, ct));
+        if (sums.Reasons.Any(r => r != Reason.SumDiffers)) return Error.Conflict("receipt.not_ready", "The receipt cannot be confirmed yet.");
+        if (sums.Reasons.Contains(Reason.SumDiffers) && !Accepted(row, sums, print)) return Error.Conflict("receipt.difference_open", "The difference is not accepted.");
+        return (sums, print);
+    }
+
+    /// <summary>
+    /// Accepts the difference of a locked receipt as it stands: the difference and the fingerprint of the money are stored together (R4). <paramref name="shown"/>, when given, must be that difference (a caller names what it saw). Returns the new version.
+    /// </summary>
+    public static async ValueTask<Result<int>> AcceptAsync(SqlTx tx, Guid id, LockedReceipt row, decimal? shown, DateTimeOffset now, CancellationToken ct)
+    {
+        if (row.State != ReceiptStates.ToCheck) return Error.Conflict("receipt.not_to_check", "A difference is accepted only on a receipt that is to be checked.");
+        var (sums, print) = Weigh(row, await LinesAsync(tx, id, row.Owner, ct));
+        if (!sums.Reasons.Contains(Reason.SumDiffers) || sums.Difference is not { } difference) return Error.Conflict("receipt.no_difference", "There is no difference to accept.");
+        if (shown is { } named && named != difference) return Error.Conflict("receipt.difference_changed", "The difference is not the amount named; read the receipt again.");
+        var version = row.Version + 1;
+        await tx.ExecAsync("update receipts set accepted_difference = $3, fingerprint = $4, version = $5, updated_at = $6 where id = $1 and user_id = $2", ct, id, row.Owner, difference, print, version, now);
+        return version;
+    }
+
+    /// <summary>
+    /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>), by the AI (<c>ai</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show, and a person's confirm teaches the reader (<see cref="LearningStore"/>). The caller has locked the row and checked the sums. Returns the new version.
     /// </summary>
     public static async ValueTask<int> ConfirmAsync(SqlTx tx, Guid id, LockedReceipt row, SumsResult sums, byte[] fingerprint, string by, DateTimeOffset now, CancellationToken ct)
     {
