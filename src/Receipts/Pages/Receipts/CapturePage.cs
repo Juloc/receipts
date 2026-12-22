@@ -51,8 +51,7 @@ public sealed class CapturePage(ReadCapture read, EnsurePagePictures pictures) :
         page.Back("/");
         var id = v.Id.ToString("D");
         var more = v.Sources.Count > 0;
-        if (more) page.Add(new Card("capture.taken", new RowList(Enumerable.Range(0, v.Sources.Count).Select(Row).ToArray())));
-        page.Add(new Card(null, new FileDrop("/files/upload", "file")
+        var drop = new Card(null, new FileDrop("/files/upload", "file")
         {
             Accept = _file ? "image/jpeg,image/png,image/webp,application/pdf" : "image/jpeg,image/png,image/webp",
             Capture = _file ? null : "environment",
@@ -61,7 +60,10 @@ public sealed class CapturePage(ReadCapture read, EnsurePagePictures pictures) :
             SubmitKey = "capture.send",
             SendOnChoose = true,
             Hidden = [("owner", "receipt:" + id), ("return", "/capture/" + id + (_file ? "?m=file" : ""))],
-        }));
+        });
+        // a wide screen shows the originals beside the field for the next one, a phone one under the other
+        if (more) page.Add(new MainSide([new Card("capture.taken", new RowList(Enumerable.Range(0, v.Sources.Count).Select(Row).ToArray()))], [drop]));
+        else page.Add(drop);
         if (v.Strays.Count > 0)
             page.Add(new Notice("warn", v.Strays.Select(s => (IComponent)new El(Tag.P, new Say("capture.same_file", ("name", s.Name)), s.Other is { } other && other != v.Id ? new El(Tag.A, new T("capture.same_file_open")).Set(Attr.Href, $"/r/{other:D}") : new Text(""))).ToArray()));
         if (!more) return;
