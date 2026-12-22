@@ -15,7 +15,7 @@
 - **Reading** (22 Dec): migration 002 (`read_runs`), job `receipt.read` on base's queue with base's `IOcr`, queued by "Fertig"; `to_check` with reasons or `failed` with a code, one notification. Looked at in the running app with a made-up PDF and made-up photos (straight and turned): shop, day, total and items right.
 - **Learning** (22 Dec): migration 003; a person's confirm teaches signs, line and token fixes and the shop's profile, and the reading uses them, so a second digital receipt of a confirmed shop confirms itself. Tested with made-up receipts; not looked at in the running app. No page "Gelernt" yet (needs a picture); its services are in `Service/Learnings/`.
 
-- **AI tools** (22 Dec, branch `ai-tools`): read, search, create, change, confirm, accept, reread, undo, delete (bin 30 days), restore, learned things; migration 004; notice and "Rückgängig" on the receipt page; off until the person switches it on (ARCHITECTURE 6a). Tested through the tool door with an access token; the two dangerous tools' effect through the service runner (no hub in the tests). Not looked at in the running app; `review-light` still to do.
+- **AI tools** (22 Dec; called through the real tool door in the running app: list, search, create, change, confirm, undo in the right order, refusals): read, search, create, change, confirm, accept, reread, undo, delete (bin 30 days), restore, learned things; migration 004; notice and "Rückgängig" on the receipt page; off until the person switches it on (ARCHITECTURE 6a). Tested through the tool door with an access token; the two dangerous tools' effect through the service runner (no hub in the tests). Not looked at in the running app; `review-light` still to do.
 
 ## Branches
 
