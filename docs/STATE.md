@@ -1,6 +1,6 @@
 # receipts (Belege): state
 
-**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.67** on `dev`. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
+**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.68** on `dev`. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
 
 ## Done
 
@@ -13,11 +13,11 @@
 - Milestone 0's own probe is dropped: base built `Base.Ocr` (PdfPig + RapidOcrNet), with an idle release of its memory.
 
 - **Reading** (22 Dec): migration 002 (`read_runs`), job `receipt.read` on base's queue with base's `IOcr`, queued by "Fertig"; `to_check` with reasons or `failed` with a code, one notification. Looked at in the running app with a made-up PDF and made-up photos (straight and turned): shop, day, total and items right.
-- **Learning** (22 Dec, branch `learning`): migration 003; a person's confirm teaches signs, line and token fixes and the shop's profile, and the reading uses them, so a second digital receipt of a confirmed shop confirms itself. Tested with made-up receipts; not looked at in the running app. No page "Gelernt" yet (needs a picture); its services are in `Service/Learnings/`.
+- **Learning** (22 Dec): migration 003; a person's confirm teaches signs, line and token fixes and the shop's profile, and the reading uses them, so a second digital receipt of a confirmed shop confirms itself. Tested with made-up receipts; not looked at in the running app. No page "Gelernt" yet (needs a picture); its services are in `Service/Learnings/`.
 
 ## Branches
 
-- `dev`: everything above except learning, which is on `learning`.
+- `dev`: everything above; no open branch.
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
 - **Next step:** the pages in the owner's chosen look (list A by day, receipt A two columns, the original in `DocView`, the lines in `LineEditor`) once the base tag with these parts is lifted; amounts in the fields with the language's decimal mark; one way instead of "Hinzufügen" and then "Fertig". Then the AI tools ([plans/ai-tools.md](plans/ai-tools.md), widened by the owner on 22 Dec: the AI may do everything, deleting always asks). Milestone 3 (learning) was looked at in the running app on 22 Dec: the first receipt confirmed by hand with another shop name, the second of that shop confirmed itself with it.
 
