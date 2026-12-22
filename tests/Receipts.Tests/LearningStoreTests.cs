@@ -151,7 +151,7 @@ public partial class ReceiptPagesTests
             await using var tx = await SqlTx.BeginAsync(kit.App.Services.GetRequiredService<DataSources>().Write, default);
             var row = (await ReceiptStore.LockAsync(tx, id, a.Id, default))!;
             var (sums, print) = ReceiptStore.Weigh(row, await ReceiptStore.LinesAsync(tx, id, a.Id, default));
-            await ReceiptStore.ConfirmAsync(tx, id, row, sums, print, "auto", DateTimeOffset.UtcNow, default);
+            await ReceiptStore.ConfirmAsync(tx, id, row, sums, print, "auto", null, DateTimeOffset.UtcNow, default);
             await tx.CommitAsync(default);
         }
         Assert.Equal(0, await Scalar<long>(kit, all));
