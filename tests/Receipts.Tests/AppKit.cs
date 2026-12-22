@@ -28,7 +28,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [];
+    private static readonly Type[] BackgroundWork = [typeof(Base.Web.JobWorker)];     // the reading is run by the tests by hand, never by a worker of its own (no OCR engine in a page test)
 
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
@@ -41,7 +41,7 @@ internal sealed class AppKit : IAsyncDisposable
     public NpgsqlDataSource Data => _data;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true)
+    public static async Task<AppKit> StartAsync(bool background = false)
     {
         var admin = Database();
         var kit = new AppKit();

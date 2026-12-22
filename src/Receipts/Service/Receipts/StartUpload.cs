@@ -6,7 +6,7 @@ namespace Receipts.Receipts;
 
 /// <summary>
 /// "Foto" and "Datei" of the list: an empty receipt of the caller in state "reading", with no lines, that the capture page fills with originals (base's upload door stores them, <see cref="ReceiptFiles"/> makes them its sources). The input is how it
-/// came in: <c>photo</c>, <c>upload</c> or <c>share</c> (the column <c>source</c>). Until milestone 2 brings the reading queue the receipt stays "reading" and the person fills it in by hand.
+/// came in: <c>photo</c>, <c>upload</c> or <c>share</c> (the column <c>source</c>). The reading is queued later, by "Fertig" (<see cref="FinishCapture"/>), when the originals are in; until then the person may fill it in by hand.
 /// </summary>
 [NoTool("making a receipt from a photo or a file is the person's own step")]
 public sealed class StartUpload(TimeProvider clock) : Service<string, Guid>

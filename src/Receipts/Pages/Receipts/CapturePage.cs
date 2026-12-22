@@ -57,7 +57,7 @@ public sealed class CapturePage(ReadCapture read) : Page
         {
             Accept = _file ? "image/jpeg,image/png,image/webp,application/pdf" : "image/jpeg,image/png,image/webp",
             Capture = _file ? null : "environment",
-            HintKey = "capture.formats",
+            HintKey = _file ? "capture.sub_file" : "capture.formats",
             TitleKey = _file ? "capture.drop_file" : "capture.drop_photo",
             SubmitKey = "capture.send",
             Hidden = [("owner", "receipt:" + id), ("return", "/capture/" + id + (_file ? "?m=file" : ""))],
