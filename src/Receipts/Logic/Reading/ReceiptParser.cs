@@ -31,7 +31,7 @@ public sealed record ShopSign(Guid ShopId, string Kind, string ValueNorm);
 
 /// <summary>
 /// Steps 2 to 6 of the parser (ARCHITECTURE section 3), pure: the header and the shop, the item block from the first price line to the total line, the numbers, the lines after the total. It guesses nothing it cannot say:
-/// a line it cannot place is listed in <see cref="ParsedReceipt.Unclassified"/>, and the checks make a person look. (Step 5, the person's own fixes, comes with learning in milestone 3.)
+/// a line it cannot place is listed in <see cref="ParsedReceipt.Unclassified"/>, and the checks make a person look. What the person taught (step 5, <see cref="Learned"/>) is applied in a second pass, once the first one knows the shop.
 /// </summary>
 public static partial class ReceiptParser
 {
@@ -120,19 +120,60 @@ public static partial class ReceiptParser
         public bool? QtyBefore;
     }
 
-    public static ParsedReceipt Parse(IReadOnlyList<ReadLine> input, IReadOnlyList<ShopSign> signs)
+    public static ParsedReceipt Parse(IReadOnlyList<ReadLine> input, IReadOnlyList<ShopSign> signs) => Parse(input, Learned.None with { Signs = signs });
+
+    public static ParsedReceipt Parse(IReadOnlyList<ReadLine> input, Learned learned)
     {
         var lines = input.Where(l => !string.IsNullOrWhiteSpace(l.Text)).Select((l, i) => new TextLine(i + 1, l.Text.Trim(), l.Confidence)).ToList();
+        var first = Pass(lines, learned.Signs, null);
+        if (first.ShopId is not { } shop || Known.Of(learned, shop) is not { } known) return first;
+        var second = Pass(lines, learned.Signs, known);
+        // the shop and the header stay as they were read: a token fix is for the lines, never for what the signs are learned from
+        return second with
+        {
+            ShopName = first.ShopName, ShopId = first.ShopId,
+            Layout = second.Layout! with { HeaderName = first.Layout!.HeaderName, VatId = first.Layout.VatId, ParserShop = first.Layout.ParserShop },
+        };
+    }
+
+    /// <summary>What was learned for one shop, ready for the lines; null when there is nothing.</summary>
+    private sealed record Known(Dictionary<string, LineFix> Lines, Dictionary<string, string> Words, ShopProfile? Profile)
+    {
+        public static Known? Of(Learned learned, Guid shop)
+        {
+            var fixes = learned.LineFixes.Where(f => f.ShopId == shop && f.RawNorm.Length > 0).GroupBy(f => f.RawNorm).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var words = new Dictionary<string, string>(StringComparer.Ordinal);
+            // a word with a digit is never written or replaced: a token fix cannot change money
+            foreach (var g in learned.TokenFixes.Where(f => f.ShopId == shop && f.Seen >= Learning.TokenFromSeen && !f.Wrong.Any(char.IsDigit) && !f.Right.Any(char.IsDigit)).GroupBy(f => f.Wrong, StringComparer.Ordinal))
+            {
+                var most = g.Where(f => f.Seen == g.Max(x => x.Seen)).Select(f => f.Right).Distinct(StringComparer.Ordinal).ToList();
+                if (most.Count == 1) words[g.Key] = most[0];
+            }
+            var profile = learned.Profiles.FirstOrDefault(p => p.ShopId == shop);
+            return fixes.Count == 0 && words.Count == 0 && profile is null ? null : new Known(fixes, words, profile);
+        }
+
+        public string Apply(string text) => Words.Count == 0 ? text : string.Join(' ', Regex.Replace(text, @"\s+", " ").Split(' ').Select(w => Words.GetValueOrDefault(w, w)));
+    }
+
+    private static ParsedReceipt Pass(List<TextLine> lines, IReadOnlyList<ShopSign> signs, Known? known)
+    {
         // a point as decimal mark ("1.29") is read only on a receipt that has no comma form at all
         var allowDot = !lines.Any(l => CommaAmount().IsMatch(l.Text));
         var repaired = false;
         var cls = new List<Cls>(lines.Count);
-        foreach (var l in lines) cls.Add(Classify(l, allowDot, ref repaired));
+        foreach (var l in lines)
+        {
+            var c = Classify(known is null ? l : l with { Text = known.Apply(l.Text) }, allowDot, ref repaired);
+            c.Raw = Regex.Replace(l.Text, @"\s+", " ").Trim();
+            if (c.Kind == K.Price && known?.Profile is { } profile && profile.TotalWords.Any(w => Norm(c.Name).StartsWith(w, StringComparison.Ordinal))) c = new Cls(c.Index, K.Total, c.Text) { Name = c.Name, Amount = c.Amount, Tax = c.Tax, Raw = c.Raw };
+            cls.Add(c);
+        }
 
         var totalAt = cls.FindIndex(c => c.Kind == K.Total);
         var firstTotalAt = totalAt;
         var totalTwice = false;
-        if (totalAt >= 0) (totalAt, totalTwice) = LastTotal(cls, totalAt);
+        if (totalAt >= 0) (totalAt, totalTwice) = LastTotal(cls, totalAt, known);
         var firstPrice = cls.FindIndex(c => c.Kind is K.Price or K.Qty && (totalAt < 0 || c.Index < totalAt));
         // a name line right before a quantity line that carries its own amount belongs to the block
         if (firstPrice > 0 && cls[firstPrice] is { Kind: K.Qty, QtyAmount: not null } && cls[firstPrice - 1].Kind == K.Name) firstPrice--;
@@ -149,7 +190,7 @@ public static partial class ReceiptParser
         if (firstPrice >= 0)
         {
             var block = cls.Skip(firstPrice).Take(blockEnd - firstPrice).ToList();
-            JoinQuantities(block);
+            JoinQuantities(block, known?.Profile?.QuantityBefore);
             for (var i = 0; i < block.Count; i++)
             {
                 var c = block[i];
@@ -161,7 +202,7 @@ public static partial class ReceiptParser
                     case K.Rounding: rounding ??= c.Amount; break;
                     case K.Price when firstTotalAt >= 0 && c.Index > firstTotalAt && IsPayment(c): break;   // between two totals: paid, change and VAT rows are no lines
                     case K.Price:
-                        parsed.Add(ToLine(c));
+                        parsed.Add(ToLine(c, known));
                         if (c.QtyBefore is { } side) sides.Add(side);
                         break;
                     default:
@@ -231,7 +272,7 @@ public static partial class ReceiptParser
     /// A second total line (a name without digits, so no VAT row) with another amount is a reason, unless what the lines between the two print explains the difference:
     /// then the later one is the total and the lines between belong to the receipt.
     /// </summary>
-    private static (int At, bool Twice) LastTotal(List<Cls> cls, int first)
+    private static (int At, bool Twice) LastTotal(List<Cls> cls, int first, Known? known)
     {
         var at = first;
         var twice = false;
@@ -240,7 +281,7 @@ public static partial class ReceiptParser
             var c = cls[j];
             if (c.Kind != K.Total || c.Name.Any(char.IsDigit) || c.Amount == cls[at].Amount) continue;
             var between = cls.Skip(at + 1).Take(j - at - 1).ToList();
-            var explained = cls[at].Amount + between.Where(x => x.Kind == K.Price && !IsPayment(x)).Sum(x => ToLine(x).Amount) + between.Where(x => x.Kind == K.Rounding).Sum(x => x.Amount);
+            var explained = cls[at].Amount + between.Where(x => x.Kind == K.Price && !IsPayment(x)).Sum(x => ToLine(x, known).Amount) + between.Where(x => x.Kind == K.Rounding).Sum(x => x.Amount);
             if (explained == c.Amount) at = j; else twice = true;
         }
         return (at, twice);
@@ -279,9 +320,9 @@ public static partial class ReceiptParser
 
     /// <summary>
     /// Quantity lines belong to a price line. With a printed amount they can stand alone (<c>0,734 kg x 2,49  1,83</c>, with a name line before them) or be a line of their own; without one, the price line they multiply to is the one before or the one after
-    /// (the shop's way is not known before milestone 3, so the first that fits: quantity times unit price is its amount).
+    /// (the first that fits: quantity times unit price is its amount; the shop's profile says which one is tried first).
     /// </summary>
-    private static void JoinQuantities(List<Cls> block)
+    private static void JoinQuantities(List<Cls> block, bool? quantityFirst)
     {
         for (var i = 0; i < block.Count; i++)
         {
@@ -297,9 +338,10 @@ public static partial class ReceiptParser
                 continue;
             }
             var amount = Math.Round(q.Q * q.UnitPrice, 2, MidpointRounding.AwayFromZero);
-            Cls? target = null;
-            if (i > 0 && block[i - 1] is { Kind: K.Price, UnitPrice: 0 } prev && prev.Amount == amount) target = prev;
-            else if (i + 1 < block.Count && block[i + 1] is { Kind: K.Price, UnitPrice: 0 } next && next.Amount == amount) target = next;
+            var prev = i > 0 && block[i - 1] is { Kind: K.Price, UnitPrice: 0 } p && p.Amount == amount ? p : null;
+            var next = i + 1 < block.Count && block[i + 1] is { Kind: K.Price, UnitPrice: 0 } n2 && n2.Amount == amount ? n2 : null;
+            // the shop's profile says which neighbour is tried first: true is the price line after the quantity line
+            var target = quantityFirst == true ? next ?? prev : prev ?? next;
             if (target is null) continue;
             target.Q = q.Q; target.Unit = q.Unit; target.UnitPrice = q.UnitPrice;
             target.Used = true; q.Used = true;
@@ -308,11 +350,27 @@ public static partial class ReceiptParser
         }
     }
 
-    private static ParsedLine ToLine(Cls c)
+    private static ParsedLine ToLine(Cls c, Known? known)
     {
-        var kind = ReturnWord().IsMatch(c.Name) || DepositWord().IsMatch(c.Name) && c.Amount < 0 ? "deposit_return" : DepositWord().IsMatch(c.Name) ? "deposit" : c.Amount < 0 || DiscountWord().IsMatch(c.Name) ? "discount" : "item";
+        var profile = known?.Profile;
+        var first = FrameWord(c.Name);
+        bool Learnt(string[]? words) => first is not null && words is not null && words.Contains(first);
+        var deposit = DepositWord().IsMatch(c.Name) || Learnt(profile?.DepositWords);
+        var kind = ReturnWord().IsMatch(c.Name) || Learnt(profile?.ReturnWords) || deposit && c.Amount < 0 ? "deposit_return"
+            : deposit ? "deposit" : c.Amount < 0 || DiscountWord().IsMatch(c.Name) || Learnt(profile?.DiscountWords) ? "discount" : "item";
+        var name = c.Name;
+        Guid? item = null;
+        if (known is not null && known.Lines.TryGetValue(FixKey(c.Raw), out var fix)) (name, kind, item) = (fix.Name, fix.Kind, fix.ItemId);
         var amount = kind is "discount" or "deposit_return" ? -Math.Abs(c.Amount) : c.Amount;
-        return new ParsedLine(kind, c.Name, c.UnitPrice != 0 ? c.Q : null, c.Unit, c.UnitPrice != 0 ? c.UnitPrice : null, amount, c.Tax, c.Sources.Select(x => x + 1).Order().ToArray()) { Raw = c.Raw };
+        return new ParsedLine(kind, name, c.UnitPrice != 0 ? c.Q : null, c.Unit, c.UnitPrice != 0 ? c.UnitPrice : null, amount, c.Tax, c.Sources.Select(x => x + 1).Order().ToArray()) { Raw = c.Raw, ItemId = item };
+    }
+
+    /// <summary>The kind the parser gives a printed line by itself, without anything learned.</summary>
+    public static string KindOf(string rawLine)
+    {
+        var repaired = false;
+        var c = Classify(new TextLine(1, rawLine, 1f), true, ref repaired);
+        return ToLine(c.Kind == K.Price ? c : new Cls(0, K.Price, c.Text) { Name = c.Text }, null).Kind;
     }
 
     [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
