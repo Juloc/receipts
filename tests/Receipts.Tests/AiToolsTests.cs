@@ -336,7 +336,7 @@ public partial class ReceiptPagesTests
         Assert.Equal("ai", await Scalar<string>(kit, "select origin from receipt_lines where receipt_id = $1", id));
         Assert.Equal(0, await Fixes());
 
-        await Save("Vollmilch frisch", "2,28");
+        await Save("Vollmilch frisch", "2,38");          // other money, so it is to check again and can be confirmed
         Assert.Equal("person", await Scalar<string>(kit, "select origin from receipt_lines where receipt_id = $1", id));
         Assert.True(await Fixes() > 0);
     }
