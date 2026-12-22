@@ -122,6 +122,21 @@ public partial class ReceiptPagesTests
 
     private static Task<long> AiChanges(AppKit kit, Guid id) => Scalar<long>(kit, "select count(*) from receipt_ai_changes where receipt_id = $1", id);
 
+    /// <summary>A new upload of the person that has been given these bytes: the file is stored and the app's file observer is told, as base's upload door does.</summary>
+    private static async Task<Guid> Uploaded(AppKit kit, Person who, byte[] bytes)
+    {
+        var made = await Post(kit, who, "/new/upload", new() { ["m"] = "photo" });
+        var receipt = Guid.Parse(made.Headers.Location!.OriginalString["/capture/".Length..]);
+        var file = Guid.NewGuid();
+        var disk = kit.App.Services.GetRequiredService<FileDisk>();
+        await using (var temp = disk.NewTemp(out var path)) { await temp.WriteAsync(bytes); await temp.FlushAsync(); disk.Place(path, file); }
+        var sha = System.Security.Cryptography.SHA256.HashData(bytes);
+        await Exec(kit, "insert into files (id, user_id, owner_key, name, media_type, declared_type, size, sha256, created_at) values ($1, $2, $3, 'bon.jpg', 'image/jpeg', 'image/jpeg', $4, $5, now())", file, who.Id, "receipt:" + receipt, (long)bytes.Length, sha);
+        await kit.App.Services.GetServices<IFileObserver>().OfType<ReceiptFiles>().Single()
+            .SavedAsync(new StoredFile(file, who.Id, "receipt:" + receipt, "bon.jpg", "image/jpeg", "image/jpeg", bytes.Length, sha, DateTimeOffset.UtcNow), disk.PathOf(file), default);
+        return receipt;
+    }
+
     private static object Line(string name, string amount) => new { name, amount };
 
     private static Guid Change(Answer write) => write.Value.GetProperty("id").GetGuid();
@@ -443,7 +458,7 @@ public partial class ReceiptPagesTests
         foreach (var (tool, arguments) in new (string, object)[] { ("read_receipts", new { from = "2026-01-01", to = "2026-12-31" }), ("search_receipts", new { query = "Vollmilch" }), ("read_review_queue", new { }) })
             Assert.Empty((await Ok(kit, model, tool, arguments)).Value.GetProperty("receipts").EnumerateArray());
         // the same bytes can be a new receipt's original meanwhile
-        var (other, _) = await ReceiptWithOriginal(kit, a, bytes);
+        var other = await Uploaded(kit, a, bytes);
         Assert.Equal(1, await Scalar<long>(kit, "select count(*) from receipt_sources where receipt_id = $1", other));
         await Exec(kit, "delete from receipts where id = $1", other);
 
@@ -487,13 +502,13 @@ public partial class ReceiptPagesTests
         var (kit, a, _) = await StartAsync();
         await using var cleanup = kit;
         var bytes = (byte[])[.. JpegBytes, 4];
-        var (first, _) = await ReceiptWithOriginal(kit, a, bytes);
+        var first = await Uploaded(kit, a, bytes);
         await Delete(kit, a, first);
-        var (second, _) = await ReceiptWithOriginal(kit, a, bytes);
+        var second = await Uploaded(kit, a, bytes);
         await Ok(kit, await ModelOf(kit, a), "restore_receipt", new { id = first });
         await Exec(kit, "delete from receipts where id = $1", second);
 
-        var (third, _) = await ReceiptWithOriginal(kit, a, bytes);
+        var third = await Uploaded(kit, a, bytes);
         Assert.Equal(0, await Scalar<long>(kit, "select count(*) from receipt_sources where receipt_id = $1", third));
         Assert.Contains($"/r/{first}", await (await kit.Client.SendAsync(kit.Get($"/capture/{third}", a.Cookie))).Content.ReadAsStringAsync());
     }
