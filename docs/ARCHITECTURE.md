@@ -127,22 +127,30 @@ create index read_runs_age on read_runs (created_at) where lines is not null;
 The queue is base's (`Jobs`, table `jobs`, decision 739): there is **no** `read_jobs` table. A job is kind `receipt.read`, key = the receipt id, payload = `{version}`; the unique (kind, key) of base is the "one live job per receipt".
 
 ```sql
--- 003_learning.sql  (all the person's own, except chain profiles; section 4)
+-- 003_learning.sql: what a person's confirm teaches (ARCHITECTURE section 4). All of it is the person's own, except the profile of a built-in chain.
 create table line_fixes (
   user_id uuid not null references users on delete cascade, shop_id uuid not null references shops on delete cascade,
-  raw_norm text not null, item_id uuid, name text not null, kind text not null,
+  raw_norm text not null, item_id uuid, name text not null,
+  kind text not null check (kind in ('item','discount','deposit','deposit_return')),   -- the kinds of receipt_lines (R13)
   seen int not null default 1, last_at timestamptz not null,
-  primary key (user_id, shop_id, raw_norm)
+  primary key (user_id, shop_id, raw_norm),
+  foreign key (item_id, user_id) references items (id, user_id) on delete set null (item_id)   -- only to the person's own item (DATA-03)
 );
 create table token_fixes (
   user_id uuid not null references users on delete cascade, shop_id uuid not null references shops on delete cascade,
   wrong text not null, "right" text not null, seen int not null default 1,
+  last_at timestamptz not null,                                  -- the page sorts by it, like line_fixes
   primary key (user_id, shop_id, wrong, "right")
 );
 create table shop_profiles (            -- layout features only, never item text
   shop_id uuid primary key references shops on delete cascade,
   profile jsonb not null, version int not null, from_receipts int not null, updated_at timestamptz not null
 );
+create index shop_signs_source on shop_signs (source_receipt) where source_receipt is not null;    -- signs go with their receipt
+-- the frame of the receipt as the parser saw it: a profile is rebuilt from the last 20 receipts, and the raw reading is cleared after 90 days. No item text, no amount.
+alter table receipts add column layout jsonb;
+-- who set the shop as it stands, as receipt_lines.origin does for a line: signs are never learned from a shop of the AI (R11)
+alter table receipts add column shop_origin text check (shop_origin in ('parser','ai','person'));
 ```
 
 ```sql
@@ -195,7 +203,7 @@ The AI is asked only on the owner's account and budget. A person with whom the r
 2. Header: the lines above the first item give the shop through `shop_signs` (built-in plus the person's own).
 3. Item block, from the first price line to the total line (`SUMME`, `ZU ZAHLEN`, `TOTAL`, or the profile's word): items with price and tax letter; quantity lines (`2 x 1,29`, `0,734 kg x 2,49 EUR/kg`) joined to their item (the profile says before or after); discounts; deposit (`Pfand`); deposit return (`Leergut`).
 4. Numbers through the one culture-free parser (R1).
-5. The person's `line_fixes` and `token_fixes` for the shop are applied before a line is classified.
+5. The person's `line_fixes` and `token_fixes` and the shop's profile are applied in a second pass, once the first one knows the shop.
 6. After the total: the paid amount (card or cash), the VAT table (rate, net, tax, gross), day, time, receipt number.
 
 **Sure** (auto-confirm) needs **all** of these; every one that fails is stored as a reason code and shown on the page:
@@ -221,10 +229,10 @@ Auto-confirm uses the same reconciliation as a manual confirm (R5). A duplicate 
 
 Learning runs once when **a person** confirms a receipt, and reads only lines with `origin = 'person'` (the person typed or changed them) or `origin = 'parser'`; a line still `ai` teaches nothing, even when confirmed (R11).
 
-- **Shop signs** (the person's own): when the person picked or corrected the shop of a receipt of kind `receipt`, its name line and VAT id become `shop_signs` with `user_id` and `source_receipt`. Never from an invoice or an order, never an address or a phone number.
-- **Line fixes** (the person's own): for every line the person changed, the normalised raw line → the right name, kind and item. Applied the next time the same raw line appears at that shop.
-- **Token fixes** (the person's own): a change of at most 2 letters inside a word counts the pair; from `seen ≥ 2` it applies to that shop's lines.
-- **Layout profiles** (per shop; shared only for built-in chains): rebuilt after each person-confirmed receipt of the shop from its last 20 receipts that a person confirmed and that were read by `text` or `ocr`. A feature (the words of the total line, where price and tax letter stand, whether a quantity line comes before or after its item, the words for discounts, deposits and returns) enters the profile when **at least 3 receipts show it and at least 90 % agree**. A profile holds features and words of the receipt's frame, never an item's text. A chain's profile is built from several persons' receipts: this is the **one exception to DATA-03**, named here and tested (the profile contains no line text and no amount).
+- **Shop signs** (the person's own): when a person's confirm stands for the shop of a receipt of kind `receipt` (`receipts.shop_origin` is `person`, they picked or corrected it, or `parser`, they confirmed the printed name; never `ai`), its name line and VAT id become `shop_signs` with `user_id` and `source_receipt`. Never from an invoice or an order, never an address or a phone number.
+- **Line fixes** (the person's own): for every line the person changed, the normalised name part of the printed line (without price and tax letter, so it survives a new price) → the right name, kind and item. Applied the next time the same line appears at that shop. A save keeps `raw`, the source line and the item of a line, and its `origin` while its values stand.
+- **Token fixes** (the person's own): a change of at most 2 letters inside a word counts the pair; from `seen ≥ 2` it applies to that shop's lines. A word with a digit is never touched, so a token fix cannot change money.
+- **Layout profiles** (per shop; shared only for built-in chains): rebuilt after each person-confirmed receipt of the shop from its last 20 receipts that a person confirmed and that were read by `text` or `ocr`. A feature (the words of the total line, where price and tax letter stand, whether a quantity line comes before or after its item, the words for discounts, deposits and returns) enters the profile when **at least 3 receipts show it and at least 90 % agree**. A profile holds features and words of the receipt's frame (the words as printed, never a name a person typed), never an item's text. What each receipt showed is `receipts.layout`, which outlives the raw reading. A chain's profile is built from several persons' receipts: this is the **one exception to DATA-03**, named here and tested (the profile contains no line text and no amount).
 - **The page "Gelernt"** shows the person's own signs and fixes and lets them delete one. A chain's profile is shown read-only; only an administrator resets it.
 
 ## 5. Pages
