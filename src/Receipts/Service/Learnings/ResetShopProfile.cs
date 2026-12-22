@@ -4,7 +4,7 @@ using Base.Service;
 namespace Receipts.Learnings;
 
 /// <summary>Removes the profile of a built-in chain, which is shared by all persons; it grows again from later confirms. Only an administrator holds the permission. A person's own shop is "not found".</summary>
-[NoTool("resetting what a chain's profile holds is the administrator's own step")]
+[NoTool("shared by all persons: an administrator's page step")]
 public sealed class ResetShopProfile : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "receipts.learned.reset") { Danger = Danger.Dangerous };

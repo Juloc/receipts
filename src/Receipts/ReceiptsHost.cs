@@ -28,6 +28,8 @@ public static class ReceiptsHost
         AccentHue = 299,       // equal to --accent-hue in Assets/app.css (COLOR-01)
         // the file part (decision 407): the photos and files of a receipt come in slice 1b; the bytes and the delete path (R9) are the base's
         Files = new FilesOptions(),
+        // the person switches it on under Settings, AI tools ("The AI may use my tools"); until then every tool is refused (ARCHITECTURE 6a)
+        AiToolsOffByDefault = true,
         // the reading of a receipt is a job of base's durable queue (decision 739): kind receipt.read, queued in the write that finishes a capture
         UsesJobs = true,
         // the menu: the receipts, and the settings at the foot (and in the person menu)

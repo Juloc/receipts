@@ -15,11 +15,13 @@
 - **Reading** (22 Dec): migration 002 (`read_runs`), job `receipt.read` on base's queue with base's `IOcr`, queued by "Fertig"; `to_check` with reasons or `failed` with a code, one notification. Looked at in the running app with a made-up PDF and made-up photos (straight and turned): shop, day, total and items right.
 - **Learning** (22 Dec): migration 003; a person's confirm teaches signs, line and token fixes and the shop's profile, and the reading uses them, so a second digital receipt of a confirmed shop confirms itself. Tested with made-up receipts; not looked at in the running app. No page "Gelernt" yet (needs a picture); its services are in `Service/Learnings/`.
 
+- **AI tools** (22 Dec, branch `ai-tools`): read, search, create, change, confirm, accept, reread, undo, delete (bin 30 days), restore, learned things; migration 004; notice and "Rückgängig" on the receipt page; off until the person switches it on (ARCHITECTURE 6a). Tested through the tool door with an access token; the two dangerous tools' effect through the service runner (no hub in the tests). Not looked at in the running app; `review-light` still to do.
+
 ## Branches
 
 - `dev`: everything above; no open branch.
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
-- **Next step:** the pages in the owner's chosen look (list A by day, receipt A two columns, the original in `DocView`, the lines in `LineEditor`) once the base tag with these parts is lifted; amounts in the fields with the language's decimal mark; one way instead of "Hinzufügen" and then "Fertig". Then the AI tools ([plans/ai-tools.md](plans/ai-tools.md), widened by the owner on 22 Dec: the AI may do everything, deleting always asks). Milestone 3 (learning) was looked at in the running app on 22 Dec: the first receipt confirmed by hand with another shop name, the second of that shop confirmed itself with it.
+- **Next step:** the pages in the owner's chosen look (list A by day, receipt A two columns, the original in `DocView`, the lines in `LineEditor`) once the base tag with these parts is lifted; amounts in the fields with the language's decimal mark; one way instead of "Hinzufügen" and then "Fertig". The AI tools are on `ai-tools` (above); a page for the bin and the own "Löschen" through it come with the new pages. Milestone 3 (learning) was looked at in the running app on 22 Dec: the first receipt confirmed by hand with another shop name, the second of that shop confirmed itself with it.
 
 ## Waiting for base (asked 2026-12-13)
 

@@ -154,7 +154,21 @@ alter table receipts add column shop_origin text check (shop_origin in ('parser'
 ```
 
 ```sql
--- 004_paperless.sql
+-- 004_ai_tools.sql (as built; decision 35)
+alter table receipts add column deleted_at timestamptz;   -- the bin (base `Bin`): set = gone for everybody, purged after 30 days with files and signs
+create index receipts_bin on receipts (deleted_at) where deleted_at is not null;
+-- visible_receipts leaves the bin out; confirmed_by also takes 'ai'
+alter table receipt_sources add column binned boolean not null default false;   -- the "same bytes" index counts only sources that are not binned
+create table receipt_ai_changes (                        -- the receipt and its lines before one AI write, whole (jsonb), so an undo restores every column
+  id uuid primary key, receipt_id uuid not null, user_id uuid not null,
+  kind text not null check (kind in ('create','head','lines','confirm','accept','reread')), tool text not null,
+  before jsonb, version_after int not null, created_at timestamptz not null, undone_at timestamptz,
+  foreign key (receipt_id, user_id) references receipts (id, user_id) on delete cascade
+);
+```
+
+```sql
+-- NNN_paperless.sql (the number it gets when it is built, decision 18)
 -- The Paperless address is an installation setting (an administrator sets it, base's connection guards);
 -- each person stores only their own token.
 create table paperless_tokens (
@@ -174,11 +188,13 @@ create table paperless_documents (
 ```
 
 ```sql
--- 005_capabilities.sql  STOPGAP for base's CONTRACT §4 store, in its planned shape (like Finanzen's); moves into base without a change of meaning
+-- NNN_capabilities.sql  STOPGAP for base's CONTRACT §4 store, in its planned shape (like Finanzen's); moves into base without a change of meaning
 -- capability_grants (key hash, consumer, created, last used, revoked) and capability_bindings (capability, address, key sealed)
 ```
 
 **Visibility.** A person sees a receipt when it is theirs or shared with them. One SQL function `visible_receipts(person)` is the only way pages read receipts and their lines and sources; base's `IFileAccess` is registered so a shared receipt's files open through it (lookup by `receipt_sources.file_id`). **Booking links and anything from Finanzen are read by `user_id = signed-in person` only, never through a share.** Prices and analyses read only `confirmed` receipts (R18).
+
+**The bin** (decision 35): the AI's `delete_receipt` sets `deleted_at` (base `Bin`) and puts the files in base's file bin with the same time; every read, page, file door, duplicate look-up, shop profile and the reading job leave a binned receipt out; `restore_receipt` brings it back within 30 days; after that `PurgeReceiptsWorker` deletes it for good. The person's own "Löschen" still deletes at once.
 
 **Deleting** (R9): in one transaction, read the receipt's `file_id`s, delete each through base's `FileStore.DeleteAsync`, delete the learned `shop_signs` with `source_receipt` = the receipt, then the receipt (the rest cascades). A test checks the base file row and the bytes. When a source insert is refused as a duplicate, the stored file is deleted in the same request. A deleted person takes everything with them (cascade, base's file cleanup).
 
@@ -227,7 +243,7 @@ Auto-confirm uses the same reconciliation as a manual confirm (R5). A duplicate 
 
 ## 4. Learning
 
-Learning runs once when **a person** confirms a receipt, and reads only lines with `origin = 'person'` (the person typed or changed them) or `origin = 'parser'`; a line still `ai` teaches nothing, even when confirmed (R11).
+Learning runs once when **a person** confirms a receipt (never for `confirmed_by` `auto` or `ai`), and reads only lines with `origin = 'person'` (the person typed or changed them) or `origin = 'parser'`; a line still `ai` teaches nothing, even when confirmed (R11).
 
 - **Shop signs** (the person's own): when a person's confirm stands for the shop of a receipt of kind `receipt` (`receipts.shop_origin` is `person`, they picked or corrected it, or `parser`, they confirmed the printed name; never `ai`), its name line and VAT id become `shop_signs` with `user_id` and `source_receipt`. Never from an invoice or an order, never an address or a phone number.
 - **Line fixes** (the person's own): for every line the person changed, the normalised name part of the printed line (without price and tax letter, so it survives a new price) → the right name, kind and item. Applied the next time the same line appears at that shop. A save keeps `raw`, the source line and the item of a line, and its `origin` while its values stand.
@@ -271,14 +287,16 @@ All pages use base's parts (list as explorer, side panel, save bar, file drop). 
 
 **Not in 1.0:** pantry, Gehalt, calendar and todo, paper. Each is a capability agreed with that app's chief later.
 
-## 6a. The AI's read tool `receipts_list` (owner's vision, 2026-12-12; `ai` docs/VISION.md)
+## 6a. The AI's tools (decisions 17 and 35)
 
-The AI app looks for a person's buying patterns (what, when, where, how much) and never changes anything. Belege offers one **read tool** through base's tool door (GUIDE "The tool door"):
-- `receipts_list(from, to)` (dates, at most 366 days) returns rows `{day, time, shop, total, currency, items: [{name, quantity, unit, amount, category}]}`, only the **person's own confirmed receipts** (never a share, never a reason, file, booking or another person), newest first, at most 500 rows per call with a cursor.
-- **Off until the person turns it on** in Belege's settings ("Die KI darf meine Belege lesen"); off by default, one switch per person; while off the tool answers `tool_off` and the AI app says so.
-- **Answers marked "not kept"** so the AI app does not store them in a chat; base has no such mark yet (request 9 below); until then the tool's description says it.
-- Danger `None`, `[Tool]`; its own test that B's receipts and shared receipts never appear.
-- Built right after slice 1a (it needs only confirmed receipts with lines).
+The AI may do with the person's **own** receipts what the person can: read, search, create, change, confirm, accept a difference, reread, undo, delete and restore, and read or forget what was learned. Shared receipts and other persons are "not found". Services marked `[Tool]` in `Service/Ai/` (and `ReadLearned`), words in `Texts/tools.en.txt`.
+
+- **Off until the person switches it on** ("The AI may use my tools", base; `AiToolsOffByDefault`). Every write asks first until the person frees the tool under Settings, AI tools; `delete_receipt` and `forget_learned` are dangerous and always ask.
+- Writes come only through the tool door (`tool.only`), name the version they read, and record before and after (TOOL-06).
+- **Every change can be undone** (`undo_receipt_change`, also "Rückgängig" on the receipt page): the newest open change, only while the version is the one the AI made; a reread after the reading has written.
+- What the AI wrote teaches nothing (R11): changed lines are `origin = 'ai'`, a shop it named is `shop_origin = 'ai'`, its confirmation is `confirmed_by = 'ai'`.
+- Reads answer in pages so an answer stays under the door's size limit.
+- Not yet: sharing, bookings, items and prices, import, adding a photo.
 
 ## 7. Paperless
 
@@ -307,7 +325,7 @@ A worker runs per person every `every_minutes`: documents matching the query wit
 
 **Base's answer (its chief, 2026-12-11):** all requests are on its list. A tag `v2.0.0-dev.69` comes once its current batch is green; until then `new-app.sh --head`. `capture` on the file drop is in that batch; the share target later. Text recognition is built here as an **optional module** (an app turns it on; no package in apps that do not), marked "hand over to base"; base takes it after the owner confirms the CODE-02 change for base. The AI with images, the capability door, the job queue, `Files.SaveAsync` and the shared-rows exception come in later base batches; stopgaps here until then. The AI gateway now lives in the `ai` app.
 
-9. **A "not kept" mark on a tool's answer, and a per-person switch that turns an app's read tools on** (the AI vision: Finanzen and Belege both need it). *Until then:* Belege's own switch in its settings and the words in the tool's description.
+9. **A "not kept" mark on a tool's answer, and a per-person switch that turns an app's read tools on** (the AI vision). *Done:* base has the switch and the mark (`Transient`); Belege uses the switch, the reads carry no mark yet (the description of `read_receipts` says the answer is private).
 
 **From JulOS:** the AI gateway taking images for an API-key provider. *Until then:* `ai_image` absent.
 

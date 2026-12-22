@@ -1,5 +1,7 @@
 # Plan: Belege's AI tools (read, change, undo)
 
+> **Replaced by what was built** (22 Dec 2026): more tools than this plan (read, search, create, change, confirm, reread, undo, delete to a bin, restore, learned things), in `Service/Ai/`; see ARCHITECTURE 6a and decisions 35 and 36. Kept as the record of the reasoning.
+
 Branch `ai-tools` from `dev`. Decisions 8 and 17 (`docs/DECISIONS.md`), ARCHITECTURE sections 2 and 6a, base rules TOOL-01 to TOOL-06 (grep the number in `base/RULES.md`, never read it whole). Builder: Sonnet. After the build: the `review-light` skill (decision 17).
 
 ## 0. What base already gives (use it, copy nothing)
