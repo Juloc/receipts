@@ -119,7 +119,7 @@ public partial class ReceiptPagesTests
         Assert.Equal("/", gone.Headers.Location!.OriginalString);
         Assert.Equal("person", await Scalar<string>(kit, "select deleted_by from receipts where id = $1", id));
         Assert.Equal(HttpStatusCode.NotFound, await Status(kit, a, "/r/" + id));
-        Assert.Contains($"/r/{id}/restore", string.Join(' ', gone.Headers.GetValues("Set-Cookie")).Replace("%2F", "/"));
+        Assert.Contains($"/r/{id}/restore", Uri.UnescapeDataString(string.Join(' ', gone.Headers.GetValues("Set-Cookie"))));
 
         Assert.Contains($"/r/{id}/restore", await Html(kit, a, "/bin"));
         Assert.DoesNotContain($"/r/{id}/restore", await Html(kit, b, "/bin"));
