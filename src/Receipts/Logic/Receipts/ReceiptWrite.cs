@@ -60,7 +60,9 @@ internal static class ReceiptWrite
         var print = Fingerprint.Of(clean.Total, clean.Currency, money);
         var moneyChanged = row.Fingerprint is { } old && !old.AsSpan().SequenceEqual(print);
         // a confirmed receipt goes back to "to check" when the money changed, or when the write leaves a reason a confirm would refuse (no total, no lines, no shop, no day)
-        var state = row.State == ReceiptStates.Confirmed && (moneyChanged || sums.Reasons.Any(r => r != Reason.SumDiffers)) ? ReceiptStates.ToCheck : row.State;
+        // a person who saves a receipt that is being read, or could not be read, has filled it in: it is "to check", and a late reading finds another version and keeps only its run
+        var state = row.State == ReceiptStates.Confirmed && (moneyChanged || sums.Reasons.Any(r => r != Reason.SumDiffers)) ? ReceiptStates.ToCheck
+            : by == "person" && row.State is ReceiptStates.Reading or ReceiptStates.Failed ? ReceiptStates.ToCheck : row.State;
 
         if (lines is not null)
         {
@@ -87,7 +89,7 @@ internal static class ReceiptWrite
                 shop_id = case when $3 = coalesce((select name from shops where id = shop_id), shop_text, '') then shop_id else null end,
                 shop_origin = case when $3 = coalesce((select name from shops where id = shop_id), shop_text, '') then shop_origin else $16 end,
                 day = $4, time = $5, kind = $6, payment = $7, currency = $8, total = $9,
-                sort_day = coalesce($4, (created_at at time zone $15)::date), reasons = $10, version = $11, updated_at = $12, state = $13,
+                sort_day = coalesce($4, (created_at at time zone $15)::date), read_due = read_due and $13 = 'reading', reasons = $10, version = $11, updated_at = $12, state = $13,
                 accepted_difference = case when $14 then null else accepted_difference end,
                 fingerprint = case when $14 then null else fingerprint end,
                 confirmed_at = case when $13 = 'confirmed' then confirmed_at else null end,

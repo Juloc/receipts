@@ -365,7 +365,7 @@ public partial class ReceiptPagesTests
         await Refused(kit, model, "receipt.still_being_read", "reread_receipt", new { id, version = await Version(kit, id) });
         // a receipt the person filled in by hand, with its photo
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(await Version(kit, id), "2,18", "2,18"))).StatusCode);
-        await Exec(kit, "update receipts set state = 'to_check' where id = $1", id);
+        Assert.Equal("to_check", await StateOf(kit, id));
         var start = await Whole(kit, id);
 
         var again = await Ok(kit, model, "reread_receipt", new { id, version = await Version(kit, id) });
@@ -383,6 +383,33 @@ public partial class ReceiptPagesTests
 
         var manual = await MakeReceipt(kit, a);
         await Refused(kit, model, "receipt.no_original", "reread_receipt", new { id = manual, version = 1 });
+    }
+
+    [Fact]
+    public async Task A_save_ends_a_first_reading_or_a_reread_and_the_late_job_writes_only_its_run()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        await Shops(kit);
+        var c = CorpusReceipt.Load("01-markt-karte");
+        var (id, _) = await Waiting(kit, a, c);
+        var model = await ModelOf(kit, a);
+        var version = await Version(kit, id);
+        // the person saves while the reader works on the first upload
+        var during = new FakeOcr(_ => Read(c), () => Post(kit, a, "/r/" + id, Form(version, "2,18", "2,18")).GetAwaiter().GetResult());
+        await Handler(kit, during).RunAsync(Job(id, version), default);
+        Assert.Equal("to_check", await StateOf(kit, id));
+        Assert.Equal("Frischmarkt Süd", await Scalar<string>(kit, "select shop_text from receipts where id = $1", id));
+        Assert.Equal("stale", await Scalar<string>(kit, "select result->>'outcome' from read_runs where receipt_id = $1", id));
+
+        // and while a reread is due
+        var again = await Ok(kit, model, "reread_receipt", new { id, version = await Version(kit, id) });
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(again.Number("version"), "2,18", "2,18"))).StatusCode);
+        Assert.Equal("to_check", await StateOf(kit, id));
+        var saved = await Whole(kit, id);
+        await Handler(kit, new FakeOcr(_ => Read(c))).RunAsync(Job(id, again.Number("version")), default);
+        Assert.Equal(saved, await Whole(kit, id));
+        await Refused(kit, model, "receipt.changed_since", "undo_receipt_change", new { id = Change(again) });
     }
 
     [Fact]
