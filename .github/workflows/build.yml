@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  workflow_dispatch:   # base/tools/check-gh.sh and the night lift start the check of a branch with gh workflow run
 
 permissions:
   contents: read
