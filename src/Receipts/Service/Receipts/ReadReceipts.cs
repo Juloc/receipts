@@ -20,7 +20,7 @@ public sealed class ReadReceipts(TimeProvider clock, Zones zones) : Service<Rece
     // $1 person, $2 first day, $3 first day after the month, $4 state or null, $5 search pattern or null, $6/$7 cursor (day, id), $8 first page, $9 limit.
     private const string Sql = """
         with f as materialized (
-            select r.id, r.user_id, r.state, r.day, r.sort_day, r.total, r.currency, coalesce(s.name, r.shop_text, '') as shop
+            select r.id, r.user_id, r.state, r.day, r.sort_day, r.total, r.currency, coalesce(s.name, r.shop_text, '') as shop, r.reasons[1] as reason
             from visible_receipts($1) r left join shops s on s.id = r.shop_id
             where r.sort_day >= $2::date and r.sort_day < $3::date and ($4::text is null or r.state = $4)
               and ($5::text is null or coalesce(s.name, r.shop_text, '') ilike $5 escape '\'
@@ -31,12 +31,13 @@ public sealed class ReadReceipts(TimeProvider clock, Zones zones) : Service<Rece
         )
         select p.id, p.shop, p.day, p.sort_day, p.total, p.currency,
                (select count(*) from receipt_lines l where l.receipt_id = p.id and l.user_id = p.user_id), p.state, p.user_id <> $1,
-               (select sum(x.total) from f x where x.sort_day = p.sort_day and x.currency = p.currency)
+               (select sum(x.total) from f x where x.sort_day = p.sort_day and x.currency = p.currency),
+               case when p.state in ('to_check', 'failed') then p.reason end
         from page p order by p.sort_day desc, p.id
         """;
 
     private static ReceiptListRow Row(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2), r.GetFieldValue<DateOnly>(3), r.IsDBNull(4) ? null : r.GetDecimal(4),
-        r.GetString(5).Trim(), (int)r.GetInt64(6), r.GetString(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetDecimal(9));
+        r.GetString(5).Trim(), (int)r.GetInt64(6), r.GetString(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetDecimal(9), r.IsDBNull(10) ? null : r.GetString(10));
 
     /// <summary>The text between percent signs, with the signs of the pattern itself taken literally.</summary>
     private static string? Pattern(string? search) =>

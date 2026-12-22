@@ -22,7 +22,7 @@ public sealed class ConfirmReceipt(TimeProvider clock) : Service<ReceiptAt, Rece
         var snapshot = await AiUndoStore.SnapshotAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var before = await AiCommon.ShownAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var now = clock.GetUtcNow();
-        var version = await ReceiptStore.ConfirmAsync(c.Tx, c.In.Id, row, ready.Value.Sums, ready.Value.Fingerprint, "ai", now, c.Ct);
+        var version = await ReceiptStore.ConfirmAsync(c.Tx, c.In.Id, row, ready.Value.Sums, ready.Value.Fingerprint, "ai", c.UserId, now, c.Ct);
         return await AiCommon.RecordAsync(c, c.In.Id, "confirm", "confirm_receipt", snapshot, before, version, now);
     }
 }

@@ -5,6 +5,7 @@ using Base.Ocr;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using Base.Web.Files;
 using Base.Web.Settings;
 
 namespace Receipts;
@@ -28,6 +29,8 @@ public static class ReceiptsHost
         AccentHue = 299,       // equal to --accent-hue in Assets/app.css (COLOR-01)
         // the file part (decision 407): the photos and files of a receipt come in slice 1b; the bytes and the delete path (R9) are the base's
         Files = new FilesOptions(),
+        // the page pictures of an original (table receipt_pages) are answered by the app's own guarded door: own and shared receipts only
+        RawDoors = [new RawDoor("GET", "/r/{id}/page/{source}/{page}", DoorProof.Session)],
         // the person switches it on under Settings, AI tools ("The AI may use my tools"); until then every tool is refused (ARCHITECTURE 6a)
         AiToolsOffByDefault = true,
         // the reading of a receipt is a job of base's durable queue (decision 739): kind receipt.read, queued in the write that finishes a capture
@@ -66,11 +69,23 @@ public static class ReceiptsHost
         // the bin of receipts is emptied by the app itself: files and signs go with a receipt (decision 28)
         builder.Services.AddSingleton<global::Receipts.Workers.PurgeReceiptsWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<global::Receipts.Workers.PurgeReceiptsWorker>());
+        // the notice after a delete names the shop (decision 571)
+        builder.Services.AddScoped<IHintNames, global::Receipts.Receipts.ReceiptHintNames>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        // a receipt that is being read tells its page when the reading is done (the person's own topic)
+        app.MapLiveStream("/api/live/receipts", "receipts.read", caller => ReceiptTopic(caller.UserId));
+        app.MapGet("/r/{id:guid}/page/{source:guid}/{page:int}", (HttpContext ctx, Guid id, Guid source, int page) => FileAnswer.GuardedAsync(ctx, "receipts.read", async (scope, caller) =>
+        {
+            var found = await scope.Run(ctx.RequestServices.GetRequiredService<global::Receipts.Receipts.ReadPagePicture>(), new global::Receipts.Receipts.PageAt(id, source, page), ctx.RequestAborted);
+            return found.Ok ? FileAnswer.Bytes(found.Value, "image/webp") : found.Error!;
+        }));
         return app;
     }
+
+    /// <summary>The topic of a person's receipts on the live stream.</summary>
+    internal static string ReceiptTopic(Guid person) => "receipts:" + person.ToString("N");
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
     public static async Task StartAsync(WebApplication app)

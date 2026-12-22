@@ -29,7 +29,12 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
             // a name the AI wrote stays the AI's until the person changes the name itself, so it never teaches (R11)
             return new NewLine(l.Kind, l.Name, l.Quantity, l.UnitPrice, l.Amount, same ? o!.Origin : o is { Origin: "ai" } && o.Name == l.Name ? "ai" : "person") { Raw = o?.Raw, SourceIndex = o?.SourceIndex, ItemId = o?.ItemId };
         }).ToList();
-        var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, clean, lines, "person", clock.GetUtcNow(), zones.For(c.Caller), c.Ct);
+        // changed by hand: a line that is not as it was (or one added or taken out), or a field of the head that differs from what stood there
+        var (head, _) = ReceiptInput.Clean(await ReceiptWrite.HeadAsync(c.Tx, c.In.Id, row.Owner, c.Ct));
+        var changed = head is null || head with { Lines = clean.Lines } != clean || lines.Count != stored.Count
+            || lines.Where((l, i) => l.Kind != stored[i].Kind || l.Name != stored[i].Name || l.Quantity != stored[i].Quantity || l.UnitPrice != stored[i].UnitPrice || l.Amount != stored[i].Amount).Any();
+        var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, clean, lines, "person", c.UserId, clock.GetUtcNow(), zones.For(c.Caller), c.Ct);
+        if (changed) await c.Tx.ExecAsync("update receipts set hand_changed = true where id = $1 and user_id = $2", c.Ct, c.In.Id, row.Owner);
         return written.Version;
     }
 }

@@ -1,7 +1,6 @@
 using Base.Core;
 using Base.Service;
 using Base.Web;
-using Receipts.Reading;
 using Receipts.Receipts;
 
 namespace Receipts.Ai;
@@ -17,19 +16,12 @@ public sealed class RereadReceipt(TimeProvider clock, Jobs jobs) : Service<Recei
         if (AiCommon.ToolOnly(c) is { } no) return no;
         var own = await AiCommon.OwnAtAsync(c.Tx, c.In.Id, c.In.Version, c.UserId, c.Ct);
         if (!own.Ok) return own.Error!;
-        if (own.Value.State == ReceiptStates.Reading) return Error.Conflict("receipt.still_being_read", "The receipt is still being read.");
-        if ((await c.Tx.QueryAsync("select 1 from receipt_sources where receipt_id = $1 and user_id = $2 limit 1", static r => r.GetInt32(0), c.Ct, c.In.Id, c.UserId)).Count == 0)
-            return Error.Conflict("receipt.no_original", "The receipt has no photo or file to read.");
-
         var snapshot = await AiUndoStore.SnapshotAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var before = await AiCommon.ShownAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var now = clock.GetUtcNow();
-        var version = own.Value.Version + 1;
-        await c.Tx.ExecAsync("""
-            update receipts set state = 'reading', read_due = true, version = $3, updated_at = $4, reasons = '{}', accepted_difference = null, fingerprint = null, confirmed_at = null, confirmed_by = null
-            where id = $1 and user_id = $2
-            """, c.Ct, c.In.Id, c.UserId, version, now);
-        await ReadReceiptHandler.QueueAsync(jobs, c.Tx, c.In.Id, version, c.Ct);
+        var read = await ReceiptStore.RereadAsync(c.Tx, jobs, c.In.Id, own.Value, "ai", c.UserId, now, c.Ct);
+        if (!read.Ok) return read.Error!;
+        var version = read.Value;
         return await AiCommon.RecordAsync(c, c.In.Id, "reread", "reread_receipt", snapshot, before, version, now);
     }
 }

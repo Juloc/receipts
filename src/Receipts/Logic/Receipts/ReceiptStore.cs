@@ -1,5 +1,7 @@
 using Base.Core;
 using Base.Data;
+using Base.Web;
+using Receipts.Reading;
 using Npgsql;
 
 namespace Receipts.Receipts;
@@ -68,27 +70,44 @@ internal static class ReceiptStore
     /// <summary>
     /// Accepts the difference of a locked receipt as it stands: the difference and the fingerprint of the money are stored together (R4). <paramref name="shown"/>, when given, must be that difference (a caller names what it saw). Returns the new version.
     /// </summary>
-    public static async ValueTask<Result<int>> AcceptAsync(SqlTx tx, Guid id, LockedReceipt row, decimal? shown, DateTimeOffset now, CancellationToken ct)
+    public static async ValueTask<Result<int>> AcceptAsync(SqlTx tx, Guid id, LockedReceipt row, decimal? shown, string by, Guid actor, DateTimeOffset now, CancellationToken ct)
     {
         if (row.State != ReceiptStates.ToCheck) return Error.Conflict("receipt.not_to_check", "A difference is accepted only on a receipt that is to be checked.");
         var (sums, print) = Weigh(row, await LinesAsync(tx, id, row.Owner, ct));
         if (!sums.Reasons.Contains(Reason.SumDiffers) || sums.Difference is not { } difference) return Error.Conflict("receipt.no_difference", "There is no difference to accept.");
         if (shown is { } named && named != difference) return Error.Conflict("receipt.difference_changed", "The difference is not the amount named; read the receipt again.");
         var version = row.Version + 1;
-        await tx.ExecAsync("update receipts set accepted_difference = $3, fingerprint = $4, version = $5, updated_at = $6 where id = $1 and user_id = $2", ct, id, row.Owner, difference, print, version, now);
+        await tx.ExecAsync("update receipts set accepted_difference = $3, fingerprint = $4, version = $5, updated_at = $6, updated_by = $7, updated_user = $8 where id = $1 and user_id = $2", ct, id, row.Owner, difference, print, version, now, by, actor);
+        return version;
+    }
+
+    /// <summary>
+    /// Reads a locked receipt again from its originals: it goes back to "reading" with nothing confirmed or accepted, and the job is queued. Returns the new version. A receipt that is being read, or has no original, is refused.
+    /// </summary>
+    public static async ValueTask<Result<int>> RereadAsync(SqlTx tx, Jobs jobs, Guid id, LockedReceipt row, string by, Guid actor, DateTimeOffset now, CancellationToken ct)
+    {
+        if (row.State == ReceiptStates.Reading) return Error.Conflict("receipt.still_being_read", "The receipt is still being read.");
+        if ((await tx.QueryAsync("select 1 from receipt_sources where receipt_id = $1 and user_id = $2 limit 1", static r => r.GetInt32(0), ct, id, row.Owner)).Count == 0)
+            return Error.Conflict("receipt.no_original", "The receipt has no photo or file to read.");
+        var version = row.Version + 1;
+        await tx.ExecAsync("""
+            update receipts set state = 'reading', read_due = true, version = $3, updated_at = $4, reasons = '{}', accepted_difference = null, fingerprint = null, confirmed_at = null, confirmed_by = null, updated_by = $5, updated_user = $6
+            where id = $1 and user_id = $2
+            """, ct, id, row.Owner, version, now, by, actor);
+        await ReadReceiptHandler.QueueAsync(jobs, tx, id, version, ct);
         return version;
     }
 
     /// <summary>
     /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>), by the AI (<c>ai</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show, and a person's confirm teaches the reader (<see cref="LearningStore"/>). The caller has locked the row and checked the sums. Returns the new version.
     /// </summary>
-    public static async ValueTask<int> ConfirmAsync(SqlTx tx, Guid id, LockedReceipt row, SumsResult sums, byte[] fingerprint, string by, DateTimeOffset now, CancellationToken ct)
+    public static async ValueTask<int> ConfirmAsync(SqlTx tx, Guid id, LockedReceipt row, SumsResult sums, byte[] fingerprint, string by, Guid? actor, DateTimeOffset now, CancellationToken ct)
     {
         var version = row.Version + 1;
         await tx.ExecAsync("""
-            update receipts set state = 'confirmed', confirmed_by = $7, confirmed_at = $3, fingerprint = $4, reasons = $5, version = $6, updated_at = $3
+            update receipts set state = 'confirmed', confirmed_by = $7, confirmed_at = $3, fingerprint = $4, reasons = $5, version = $6, updated_at = $3, updated_by = $8, updated_user = $9
             where id = $1 and user_id = $2
-            """, ct, id, row.Owner, now, fingerprint, sums.Reasons.ToArray(), version, by);
+            """, ct, id, row.Owner, now, fingerprint, sums.Reasons.ToArray(), version, by, by == "auto" ? "reading" : by, actor);
         if (by == "person") await LearningStore.LearnAsync(tx, id, row.Owner, now, ct);      // "auto" teaches nothing (R11)
         return version;
     }

@@ -15,7 +15,7 @@ public sealed class DeleteReceipt(TimeProvider clock) : Service<Guid, None>
         if (AiCommon.ToolOnly(c) is { } no) return no;
         if (await AiCommon.OwnAsync(c.Tx, c.In, c.UserId, c.Ct) is null) return Error.NotFound();
         var before = await AiCommon.ShownAsync(c.Tx, c.In, c.UserId, c.Ct);
-        await ReceiptRemoval.ToBinAsync(c.Tx, c.In, c.UserId, clock.GetUtcNow(), c.Ct);
+        await ReceiptRemoval.ToBinAsync(c.Tx, c.In, c.UserId, "ai", clock.GetUtcNow(), c.Ct);
         c.Changed("delete", "receipt", c.In.ToString("D"), before, null);
         return new None();
     }

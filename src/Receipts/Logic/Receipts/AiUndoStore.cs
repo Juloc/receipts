@@ -42,7 +42,7 @@ internal static class AiUndoStore
     /// Takes back exactly the change <paramref name="id"/> of the person, and only while it is the newest open one of its receipt and the receipt is still as that write left it. <paramref name="shown"/>, when given (a page's button), must be the version of the receipt
     /// the person saw, and <paramref name="of"/> the receipt they looked at. Returns the receipt and its new version.
     /// </summary>
-    public static async ValueTask<Result<(Guid Receipt, int Version)>> UndoAsync(SqlTx tx, Guid id, Guid person, Guid? of, int? shown, DateTimeOffset now, CancellationToken ct)
+    public static async ValueTask<Result<(Guid Receipt, int Version)>> UndoAsync(SqlTx tx, Guid id, Guid person, Guid? of, int? shown, string by, DateTimeOffset now, CancellationToken ct)
     {
         var found = await tx.QueryAsync("select receipt_id from receipt_ai_changes where id = $1 and user_id = $2", static r => r.GetGuid(0), ct, id, person);
         if (found.Count != 1 || (of is { } looked && looked != found[0])) return Error.NotFound();
@@ -64,15 +64,15 @@ internal static class AiUndoStore
         await tx.ExecAsync("update receipt_ai_changes set undone_at = $3 where id = $1 and user_id = $2", ct, change.Id, row.Owner, now);
         if (change.Before is null)
         {
-            await ReceiptRemoval.ToBinAsync(tx, receipt, row.Owner, now, ct);      // the AI made it: to the bin, where restore_receipt finds it
+            await ReceiptRemoval.ToBinAsync(tx, receipt, row.Owner, by, now, ct);      // the AI made it: to the bin, where restore_receipt finds it
             return (receipt, row.Version);
         }
         await tx.ExecAsync("""
             update receipts r set state = h.state, read_due = h.read_due, kind = h.kind, shop_id = h.shop_id, shop_text = h.shop_text, shop_origin = h.shop_origin, day = h.day, time = h.time, sort_day = h.sort_day, currency = h.currency,
                 total = h.total, subtotal = h.subtotal, rounding = h.rounding, paid = h.paid, receipt_no = h.receipt_no, payment = h.payment, reader = h.reader, certainty = h.certainty, reasons = h.reasons,
-                accepted_difference = h.accepted_difference, fingerprint = h.fingerprint, confirmed_at = h.confirmed_at, confirmed_by = h.confirmed_by, layout = h.layout, version = $4, updated_at = $5
+                accepted_difference = h.accepted_difference, fingerprint = h.fingerprint, confirmed_at = h.confirmed_at, confirmed_by = h.confirmed_by, layout = h.layout, version = $4, updated_at = $5, updated_by = $6, updated_user = $2, hand_changed = coalesce(h.hand_changed, false)
             from jsonb_populate_record(null::receipts, $3::jsonb -> 'head') h where r.id = $1 and r.user_id = $2
-            """, ct, receipt, row.Owner, change.Before, version, now);
+            """, ct, receipt, row.Owner, change.Before, version, now, by);
         await tx.ExecAsync("delete from receipt_lines where receipt_id = $1 and user_id = $2", ct, receipt, row.Owner);
         await tx.ExecAsync("insert into receipt_lines select * from jsonb_populate_recordset(null::receipt_lines, $3::jsonb -> 'lines') l where l.receipt_id = $1 and l.user_id = $2", ct, receipt, row.Owner, change.Before);
         // a chain of AI changes is undone step by step: the older change made the version this one started from, and that state is back now

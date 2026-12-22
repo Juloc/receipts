@@ -14,7 +14,7 @@ public sealed class UndoShownAiChange(TimeProvider clock) : Service<ShownAiChang
 
     protected override async ValueTask<Result<bool>> Run(Call<ShownAiChange> c)
     {
-        var done = await AiUndoStore.UndoAsync(c.Tx, c.In.Change, c.UserId, c.In.Receipt, c.In.Version, clock.GetUtcNow(), c.Ct);
+        var done = await AiUndoStore.UndoAsync(c.Tx, c.In.Change, c.UserId, c.In.Receipt, c.In.Version, "person", clock.GetUtcNow(), c.Ct);
         if (!done.Ok) return done.Error!;
         return (await c.Tx.QueryAsync("select 1 from receipts where id = $1 and user_id = $2 and deleted_at is not null", static r => r.GetInt32(0), c.Ct, c.In.Receipt, c.UserId)).Count > 0;
     }

@@ -20,9 +20,9 @@ public sealed class CreateReceipt(TimeProvider clock, Zones zones) : Service<AiC
         if (clean is null) return head.Error!;
 
         var (now, zone) = (clock.GetUtcNow(), zones.For(c.Caller));
-        var id = await ReceiptWrite.CreateAsync(c.Tx, c.UserId, now, zone, c.Ct);
+        var id = await ReceiptWrite.CreateAsync(c.Tx, c.UserId, now, zone, c.Ct, "ai");
         var row = (await AiCommon.OwnAsync(c.Tx, id, c.UserId, c.Ct))!;
-        var written = await ReceiptWrite.ApplyAsync(c.Tx, id, row, clean, AiLines.Origins([], lines), "ai", now, zone, c.Ct);
+        var written = await ReceiptWrite.ApplyAsync(c.Tx, id, row, clean, AiLines.Origins([], lines), "ai", c.UserId, now, zone, c.Ct);
         return await AiCommon.RecordAsync(c, id, "create", "create_receipt", null, null, written.Version, now);
     }
 }

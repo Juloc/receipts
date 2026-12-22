@@ -27,7 +27,7 @@ public sealed class ChangeReceiptLines(TimeProvider clock, Zones zones) : Servic
         var before = await AiCommon.ShownAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var stored = await ReceiptWrite.FullLinesAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var now = clock.GetUtcNow();
-        var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, head, AiLines.Origins(stored, lines), "ai", now, zones.For(c.Caller), c.Ct);
+        var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, head, AiLines.Origins(stored, lines), "ai", c.UserId, now, zones.For(c.Caller), c.Ct);
         return await AiCommon.RecordAsync(c, c.In.Id, "lines", "change_receipt_lines", snapshot, before, written.Version, now);
     }
 }

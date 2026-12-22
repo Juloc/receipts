@@ -29,8 +29,9 @@ public sealed class ReadCapture : Service<Guid, CaptureView>
         var state = batch.Add(StateSql, static r => r.GetString(0), c.In, c.UserId);
         var sources = batch.Add(SourcesSql, static r => new SourceRow(r.GetGuid(0), r.GetGuid(1), r.GetInt16(2), r.GetString(3), r.GetString(4)), c.In, c.UserId);
         var strays = batch.Add(StraysSql, static r => new StrayFile(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2)), c.In, c.UserId);
+        var pages = batch.Add(ReceiptQuery.PagesSql, ReceiptQuery.Picture, c.In, c.UserId);
         await batch.RunAsync(c.Ct);
         if (state.Items.Count != 1) return Error.NotFound();
-        return new CaptureView(c.In, state.Items[0], sources.Items, strays.Items);
+        return new CaptureView(c.In, state.Items[0], sources.Items, strays.Items) { Pages = pages.Items };
     }
 }

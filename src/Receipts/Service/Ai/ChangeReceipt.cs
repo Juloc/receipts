@@ -29,7 +29,7 @@ public sealed class ChangeReceipt(TimeProvider clock, Zones zones) : Service<AiH
         var snapshot = await AiUndoStore.SnapshotAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var before = await AiCommon.ShownAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var now = clock.GetUtcNow();
-        var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, clean, null, "ai", now, zones.For(c.Caller), c.Ct);
+        var written = await ReceiptWrite.ApplyAsync(c.Tx, c.In.Id, row, clean, null, "ai", c.UserId, now, zones.For(c.Caller), c.Ct);
         return await AiCommon.RecordAsync(c, c.In.Id, "head", "change_receipt", snapshot, before, written.Version, now);
     }
 }

@@ -25,7 +25,7 @@ public sealed class AcceptDifference(TimeProvider clock) : Service<AiAccept, Rec
         var snapshot = await AiUndoStore.SnapshotAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var before = await AiCommon.ShownAsync(c.Tx, c.In.Id, c.UserId, c.Ct);
         var now = clock.GetUtcNow();
-        var version = await ReceiptStore.AcceptAsync(c.Tx, c.In.Id, own.Value, shown, now, c.Ct);
+        var version = await ReceiptStore.AcceptAsync(c.Tx, c.In.Id, own.Value, shown, "ai", c.UserId, now, c.Ct);
         if (!version.Ok) return version.Error!;
         return await AiCommon.RecordAsync(c, c.In.Id, "accept", "accept_difference", snapshot, before, version.Value, now);
     }

@@ -16,6 +16,6 @@ public sealed class AcceptDifference(TimeProvider clock) : Service<ReceiptAt, in
     {
         if (await ReceiptStore.LockAsync(c.Tx, c.In.Id, c.UserId, c.Ct) is not { } row) return Error.NotFound();
         if (row.Version != c.In.Version) return Error.Conflict("receipt.changed", "The receipt was changed in the meantime.");
-        return await ReceiptStore.AcceptAsync(c.Tx, c.In.Id, row, null, clock.GetUtcNow(), c.Ct);
+        return await ReceiptStore.AcceptAsync(c.Tx, c.In.Id, row, null, "person", c.UserId, clock.GetUtcNow(), c.Ct);
     }
 }

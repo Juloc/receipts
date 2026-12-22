@@ -17,7 +17,7 @@ public sealed class UndoReceiptChange(TimeProvider clock) : Service<Guid, Receip
     {
         var of = (await c.Tx.QueryAsync("select receipt_id from receipt_ai_changes where id = $1 and user_id = $2", static r => r.GetGuid(0), c.Ct, c.In, c.UserId)).FirstOrDefault();
         var before = c.Recording && await AiCommon.OwnAsync(c.Tx, of, c.UserId, c.Ct) is not null ? await AiCommon.ShownAsync(c.Tx, of, c.UserId, c.Ct) : null;
-        var done = await AiUndoStore.UndoAsync(c.Tx, c.In, c.UserId, null, null, clock.GetUtcNow(), c.Ct);
+        var done = await AiUndoStore.UndoAsync(c.Tx, c.In, c.UserId, null, null, "ai", clock.GetUtcNow(), c.Ct);
         if (!done.Ok) return done.Error!;
         var (receipt, version) = done.Value;
         var head = (await c.Tx.QueryAsync("select state, reasons, deleted_at is not null from receipts where id = $1 and user_id = $2",

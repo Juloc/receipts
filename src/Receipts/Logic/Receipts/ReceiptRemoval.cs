@@ -6,7 +6,7 @@ using Receipts.Reading;
 namespace Receipts.Receipts;
 
 /// <summary>
-/// Removing a receipt, in one place: into the bin and out of it again (the AI's delete and restore), and for good (the page's "Löschen" and the purge of the bin). It takes a transaction and never opens one (SVC-01), and every statement names the owner (DATA-03).
+/// Removing a receipt, in one place: into the bin and out of it again (a person's "Löschen" and its Undo, the AI's delete and restore), and for good (emptying the bin and its purge). It takes a transaction and never opens one (SVC-01), and every statement names the owner (DATA-03).
 /// In the bin the files of the receipt are in base's file bin with the SAME time, so base removes their bytes exactly when the receipt is due, and a restore knows which files went with it.
 /// </summary>
 internal static class ReceiptRemoval
@@ -18,9 +18,10 @@ internal static class ReceiptRemoval
         """;
 
     /// <summary>Moves a live receipt of the person to the bin. False: no such live receipt of theirs.</summary>
-    public static async ValueTask<bool> ToBinAsync(SqlTx tx, Guid receipt, Guid owner, DateTimeOffset now, CancellationToken ct)
+    public static async ValueTask<bool> ToBinAsync(SqlTx tx, Guid receipt, Guid owner, string by, DateTimeOffset now, CancellationToken ct)
     {
         if (!await Bin.DeleteAsync(tx, "receipts", receipt, owner, now, ct)) return false;
+        await tx.ExecAsync("update receipts set deleted_by = $3 where id = $1 and user_id = $2", ct, receipt, owner, by);
         foreach (var file in await tx.QueryAsync(LiveFilesSql, static r => r.GetGuid(0), ct, receipt, owner)) await FileStore.DeleteAsync(tx, owner, file, now, ct);
         await ReprofileAsync(tx, receipt, owner, now, ct);
         return true;
@@ -38,6 +39,7 @@ internal static class ReceiptRemoval
             """, static r => r.GetGuid(0), ct, receipt, owner);
         foreach (var file in files) await FileStore.RestoreAsync(tx, owner, file, now, ct);
         await Bin.RestoreAsync(tx, "receipts", receipt, owner, now, ct);
+        await tx.ExecAsync("update receipts set deleted_by = null where id = $1 and user_id = $2", ct, receipt, owner);
         await ReprofileAsync(tx, receipt, owner, now, ct);
         // the reading job did nothing while the receipt was in the bin
         if (found[0].State == ReceiptStates.Reading && found[0].ReadDue)

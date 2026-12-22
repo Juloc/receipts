@@ -24,7 +24,7 @@ public sealed record ReadPayload(int Version);
 /// A sure receipt is confirmed by <see cref="ReceiptStore.ConfirmAsync"/>, the routine of a manual confirm; any other waits as "to_check" with its reasons. Three tries (base's back-off); a code no retry can mend ends at once; after the last try the receipt is
 /// "failed" with the code. A receipt that lands in "to_check" or "failed" is told to its owner once (base's <see cref="Notifier"/>), a confirmed one is not. Nothing of a receipt's content goes to a log (R21): only ids, the rung and codes.
 /// </summary>
-public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr, Notifier notifier, QuietHoursReader language, TextCatalog texts, TimeProvider clock, ILogger<ReadReceiptHandler> log) : IJobHandler
+public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr, Notifier notifier, QuietHoursReader language, TextCatalog texts, TimeProvider clock, LiveHub live, ILogger<ReadReceiptHandler> log) : IJobHandler
 {
     public const string JobKind = "receipt.read";
     public const int FileSeconds = 60, Tries = 3;
@@ -71,6 +71,9 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
 
     private async Task ReadAsync(JobContext job, Guid receipt, int version, ReadTarget target, bool last, CancellationToken ct)
     {
+        // the pictures the page shows are made first, so they are there when the reading is (a picture that fails never stops the reading)
+        try { await PagePictures.EnsureAsync(data.Write, disk, receipt, target.Owner, ct); }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested)) { log.LogWarning("The page pictures of receipt {Receipt} could not be made: {Error}", receipt, e.GetType().Name); }
         var watch = Stopwatch.StartNew();
         var results = new List<OcrResult>();
         string? code = target.Sources.Count == 0 ? ReadFail.NoSource : null;
@@ -121,7 +124,7 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
                 var (sums, print) = ReceiptStore.Weigh(row, await ReceiptStore.LinesAsync(tx, receipt, target.Owner, ct));
                 if (SureChecks.MayAutoConfirm(checks, context) && sums.Reasons.Count == 0)
                 {
-                    await ReceiptStore.ConfirmAsync(tx, receipt, row, sums, print, "auto", now, ct);
+                    await ReceiptStore.ConfirmAsync(tx, receipt, row, sums, print, "auto", null, now, ct);
                     outcome = ReceiptStates.Confirmed;
                 }
                 else
@@ -137,6 +140,7 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
             await tx.CommitAsync(ct);
         }
         log.LogInformation("Receipt {Receipt} read in job {Job}: {Outcome}, rung {Rung}, {Reasons} reason(s)", receipt, job.Id, outcome, rung, reasons.Count);
+        Done(receipt, target.Owner);
         if (outcome == ReceiptStates.ToCheck) await TellAsync(receipt, target.Owner, "receipt.to_check", "notify.check", "warn", ct);
     }
 
@@ -153,8 +157,12 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
             await ReadStore.WriteRunAsync(tx, receipt, target.Owner, "none", "none", null, 0, null, JsonSerializer.Serialize(new { outcome = written ? ReceiptStates.Failed : "stale", code }), now, ct);
             await tx.CommitAsync(ct);
         }
+        if (written) Done(receipt, target.Owner);
         if (written) await TellAsync(receipt, target.Owner, "receipt.failed", "notify.failed", "danger", ct);
     }
+
+    /// <summary>Tells the owner's open page of this receipt that the reading is done (after the commit).</summary>
+    private void Done(Guid receipt, Guid owner) => live.Publish(ReceiptsHost.ReceiptTopic(owner), "read", receipt.ToString("D"));
 
     /// <summary>One notification to the owner (after the commit, never inside the write). A failure to tell is logged and never makes the reading run again. No amount, shop or line goes into it.</summary>
     private async Task TellAsync(Guid receipt, Guid owner, string kind, string textKey, string level, CancellationToken ct)

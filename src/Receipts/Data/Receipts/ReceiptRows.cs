@@ -18,7 +18,7 @@ public static class ReceiptStates
 public sealed record ReceiptsQuery(string? Month = null, string? State = null, string? Search = null, string? After = null, int Limit = 50);
 
 /// <summary>One row of the list. <paramref name="DaySum"/> is the sum of the totals of the same day and currency among the receipts that match the filter (the band of the day shows it).</summary>
-public sealed record ReceiptListRow(Guid Id, string Shop, DateOnly? Day, DateOnly SortDay, decimal? Total, string Currency, int LineCount, string State, bool Shared, decimal? DaySum);
+public sealed record ReceiptListRow(Guid Id, string Shop, DateOnly? Day, DateOnly SortDay, decimal? Total, string Currency, int LineCount, string State, bool Shared, decimal? DaySum, string? Reason = null);
 
 public sealed record ReceiptList(Page<ReceiptListRow> Rows);
 
@@ -29,7 +29,21 @@ public sealed record ReceiptView(
     Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, string Payment, string Source,
     decimal? AcceptedDifference, bool DifferenceAccepted, bool CanWrite, bool Shared, DateTimeOffset CreatedAt,
     IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums, IReadOnlyList<SourceRow> Sources,
-    IReadOnlyList<string>? Waiting = null, Guid? DuplicateOf = null, string? ConfirmedBy = null, AiOpenChange? AiChange = null);
+    IReadOnlyList<string>? Waiting = null, Guid? DuplicateOf = null, string? ConfirmedBy = null, AiOpenChange? AiChange = null)
+{
+    /// <summary>The page pictures of the originals, in order. A source that has none yet, or none that can be drawn, has no row with a width above 0.</summary>
+    public IReadOnlyList<PagePictureRow> Pages { get; init; } = [];
+
+    /// <summary>When and by whom the receipt was made, and last changed.</summary>
+    public Stamp Created { get; init; } = new(default, null, null);
+    public Stamp Changed { get; init; } = new(default, null, null);
+
+    /// <summary>A reading was asked for and has not written yet; false for a receipt being read whose capture is not finished.</summary>
+    public bool ReadDue { get; init; }
+
+    /// <summary>A person has changed something by hand since it was read.</summary>
+    public bool HandChanged { get; init; }
+}
 
 /// <summary>The AI's change of a receipt that can still be undone (its owner is shown it), and when it was made.</summary>
 public sealed record AiOpenChange(Guid Id, string Kind, DateTimeOffset At);
@@ -46,14 +60,24 @@ public sealed record ReceiptAt(Guid Id, int Version);
 /// <summary>One original of a receipt, in order: the stored file it is, its kind, its name, and (while the receipt is being read) whether it is the first.</summary>
 public sealed record SourceRow(Guid Id, Guid FileId, int Position, string Name, string MediaType);
 
+/// <summary>A moment and who it was: <c>person</c> (with the name), <c>ai</c>, <c>reading</c>, or null for a receipt older than this record.</summary>
+public sealed record Stamp(DateTimeOffset At, string? By, string? Name);
+
+/// <summary>One page picture of an original; width 0 marks an original that cannot be drawn.</summary>
+public sealed record PagePictureRow(Guid Source, int Page, int Width, int Height);
+
 /// <summary>A file the person put on a receipt that did not become a source: the same bytes are already a source (of this receipt or another one, <paramref name="Other"/>).</summary>
 public sealed record StrayFile(Guid FileId, string Name, Guid? Other);
 
 /// <summary>What the capture page shows: the receipt being filled with photos, its sources in order, and the files that were not taken because they were there already.</summary>
-public sealed record CaptureView(Guid Id, string State, IReadOnlyList<SourceRow> Sources, IReadOnlyList<StrayFile> Strays);
+public sealed record CaptureView(Guid Id, string State, IReadOnlyList<SourceRow> Sources, IReadOnlyList<StrayFile> Strays)
+{
+    /// <summary>The page pictures of the sources, for the small pictures of the strip.</summary>
+    public IReadOnlyList<PagePictureRow> Pages { get; init; } = [];
+}
 
 /// <summary>A source of a receipt, for a step on it (remove, move to the front).</summary>
 public sealed record SourceAt(Guid Receipt, Guid Source);
 
-/// <summary>What "Fertig" found: how many originals stay, and the code of the first one that was refused and removed (null: none).</summary>
+/// <summary>What "Lesen" found: how many originals stay, and the code of the first one that was refused and removed (null: none).</summary>
 public sealed record FinishResult(int Kept, string? Refused);

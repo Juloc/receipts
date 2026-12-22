@@ -27,13 +27,13 @@ internal sealed record Written(int Version, string State, IReadOnlyList<string> 
 internal static class ReceiptWrite
 {
     /// <summary>An empty receipt by hand: it waits in "to check" with its reasons; its sort day is today in the person's zone (LIST-01).</summary>
-    public static async ValueTask<Guid> CreateAsync(SqlTx tx, Guid owner, DateTimeOffset now, TimeZoneInfo zone, CancellationToken ct)
+    public static async ValueTask<Guid> CreateAsync(SqlTx tx, Guid owner, DateTimeOffset now, TimeZoneInfo zone, CancellationToken ct, string by = "person")
     {
         var id = Ids.New();
         await tx.ExecAsync("""
-            insert into receipts (id, user_id, state, source, sort_day, reasons, created_at, updated_at)
-            values ($1, $2, 'to_check', 'manual', $3, $4, $5, $5)
-            """, ct, id, owner, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime), new[] { Reason.NoLines, Reason.NoTotal, Reason.NoShop, Reason.NoDay }, now);
+            insert into receipts (id, user_id, state, source, sort_day, reasons, created_at, updated_at, created_by, updated_by, updated_user)
+            values ($1, $2, 'to_check', 'manual', $3, $4, $5, $5, $6, $6, $2)
+            """, ct, id, owner, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime), new[] { Reason.NoLines, Reason.NoTotal, Reason.NoShop, Reason.NoDay }, now, by);
         return id;
     }
 
@@ -51,9 +51,9 @@ internal static class ReceiptWrite
 
     /// <summary>
     /// Writes the head and, when <paramref name="lines"/> is given, ALL lines. A change that alters the fingerprint of the money (R12) takes back what depended on it: an accepted difference, and a confirmation (the receipt is "to check" again);
-    /// so does one that leaves a reason other than a difference. <paramref name="by"/> is who writes (<c>person</c> or <c>ai</c>): the origin of a shop that changed (R11).
+    /// so does one that leaves a reason other than a difference. <paramref name="by"/> is who writes (<c>person</c> or <c>ai</c>) and <paramref name="actor"/> the person behind it: the origin of a shop that changed (R11), and who changed the receipt last.
     /// </summary>
-    public static async ValueTask<Written> ApplyAsync(SqlTx tx, Guid id, LockedReceipt row, CleanReceipt clean, IReadOnlyList<NewLine>? lines, string by, DateTimeOffset now, TimeZoneInfo zone, CancellationToken ct)
+    public static async ValueTask<Written> ApplyAsync(SqlTx tx, Guid id, LockedReceipt row, CleanReceipt clean, IReadOnlyList<NewLine>? lines, string by, Guid actor, DateTimeOffset now, TimeZoneInfo zone, CancellationToken ct)
     {
         var money = lines is null ? await ReceiptStore.LinesAsync(tx, id, row.Owner, ct) : lines.Select(l => new SumLine(l.Kind, l.Quantity, l.Amount)).ToList();
         var sums = Sums.Of(money, clean.Total, row.Subtotal, row.Rounding, clean.Shop.Length > 0, clean.Day is not null);
@@ -93,9 +93,9 @@ internal static class ReceiptWrite
                 accepted_difference = case when $14 then null else accepted_difference end,
                 fingerprint = case when $14 then null else fingerprint end,
                 confirmed_at = case when $13 = 'confirmed' then confirmed_at else null end,
-                confirmed_by = case when $13 = 'confirmed' then confirmed_by else null end
+                confirmed_by = case when $13 = 'confirmed' then confirmed_by else null end, updated_by = $16, updated_user = $17
             where id = $1 and user_id = $2
-            """, ct, id, row.Owner, clean.Shop, clean.Day, clean.Time, clean.Kind, clean.Payment, clean.Currency, clean.Total, sums.Reasons.ToArray(), version, now, state, moneyChanged, zone.Id, by);
+            """, ct, id, row.Owner, clean.Shop, clean.Day, clean.Time, clean.Kind, clean.Payment, clean.Currency, clean.Total, sums.Reasons.ToArray(), version, now, state, moneyChanged, zone.Id, by, actor);
         // another shop the person picks on a receipt that stays confirmed is never confirmed again, so it teaches here (a confirmed receipt without a shop of its own is one whose shop was just changed)
         if (by == "person" && state == ReceiptStates.Confirmed && (await tx.QueryAsync("select 1 from receipts where id = $1 and user_id = $2 and shop_id is null and shop_origin = 'person'", static r => r.GetInt32(0), ct, id, row.Owner)).Count > 0)
             await LearningStore.LearnShopAsync(tx, id, row.Owner, now, ct);

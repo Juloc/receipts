@@ -19,6 +19,6 @@ public sealed class ConfirmReceipt(TimeProvider clock) : Service<ReceiptAt, int>
         var ready = await ReceiptStore.ConfirmableAsync(c.Tx, c.In.Id, row, c.Ct);
         if (!ready.Ok) return ready.Error!;
         var (sums, print) = ready.Value;
-        return await ReceiptStore.ConfirmAsync(c.Tx, c.In.Id, row, sums, print, "person", clock.GetUtcNow(), c.Ct);
+        return await ReceiptStore.ConfirmAsync(c.Tx, c.In.Id, row, sums, print, "person", c.UserId, clock.GetUtcNow(), c.Ct);
     }
 }
