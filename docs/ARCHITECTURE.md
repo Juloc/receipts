@@ -192,6 +192,13 @@ create table paperless_documents (
 ```sql
 -- NNN_capabilities.sql  STOPGAP for base's CONTRACT §4 store, in its planned shape (like Finanzen's); moves into base without a change of meaning
 -- capability_grants (key hash, consumer, created, last used, revoked) and capability_bindings (capability, address, key sealed)
+-- 005_pages.sql (the new pages)
+create table receipt_pages (            -- one picture per page of an original: photos upright (1600 px, no metadata), PDF pages drawn (width 1200)
+  source_id uuid not null references receipt_sources (id) on delete cascade,  -- the owner is the source's
+  page smallint not null, width int not null, height int not null, webp bytea not null,   -- width 0: tried, no picture can be made
+  primary key (source_id, page)
+);
+-- receipts: created_by ('person','ai'), updated_by ('person','ai','reading') and updated_user, deleted_by ('person','ai'), hand_changed
 ```
 
 **Visibility.** A person sees a receipt when it is theirs or shared with them. One SQL function `visible_receipts(person)` is the only way pages read receipts and their lines and sources; base's `IFileAccess` is registered so a shared receipt's files open through it (lookup by `receipt_sources.file_id`). **Booking links and anything from Finanzen are read by `user_id = signed-in person` only, never through a share.** Prices and analyses read only `confirmed` receipts (R18).
@@ -259,11 +266,16 @@ All pages use base's parts (list as explorer, side panel, save bar, file drop). 
 
 | Page | Address | What |
 |---|---|---|
-| Belege | `/` | **One list** of the person's receipts (own and shared), newest first by `sort_day`, chips for the state (`Wird gelesen`, `Zu prüfen`, `Bestätigt`, `Fehler`), search by shop and item, a period filter. A receipt being read shows its real step and who reads it (issue 129). Buttons "Foto", "Datei". |
-| Beleg | `/r/{id}` | **One editor**: the original on the left (on the phone a tab), the lines on the right. Shows receipt total, line total, the difference and the reasons it waits; "Differenz akzeptieren" stores the amount (R4). "Bestätigen", "Nochmal lesen", "Mit KI lesen". AI lines marked. For the **owner only**: the booking row with proposals from Finanzen ("Ja, das ist sie"), or "nicht verfügbar". Share with a person. Delete. A change after confirm that alters the fingerprint returns the receipt to `to_check`; renaming an item or merging items never does (R12). |
-| Foto | `/capture` | Phone camera through a file input with `capture="environment"` (stopgap until base's file drop has it), several photos in order, JPEG, then "Fertig". |
-| Artikel | `/items` | The person's items from confirmed receipts: the last price, the price history per item and shop. |
-| Einstellungen | `/settings` | Paperless token and query, how often, "Jetzt holen", last error in words; the address is the administrator's. The AI switch is base's. "Gelernt". |
+| Belege | `/` | **One list** of the person's receipts (own and shared) by day, newest first, chips for the state, search by shop and item, a month step. A waiting receipt says its first reason in words. "Foto" and "Datei"; "Von Hand" and "Papierkorb" behind the three dots. |
+| Beleg | `/r/{id}` | Left (phone: tab "Bon") the original in base's `DocView`; right (tab "Positionen") the head, the lines in base's `LineEditor`, the sums. One form. "Bestätigen" (only while it waits), "Speichern"; behind the dots "Nochmal lesen" (says so when changes by hand would be replaced) and "Löschen". A receipt being read says so and refreshes once through `/api/live/receipts` when the reading is done, while nobody typed. |
+| Original | `/r/{id}/original` | `DocView` in the whole window: close to the receipt, download of the original file. |
+| Page picture | `/r/{id}/page/{source}/{page}` | The guarded door of a page picture: own and shared receipts, never the bin, else "not found". |
+| Neu | `/capture/{id}` | Photo or file in one step: with script it is saved when chosen (without, "Hinzufügen" sends it); the strip with order and take out, then "Lesen". |
+| Papierkorb | `/bin` | The person's own deleted receipts: who deleted it and when, days left, "Zurückholen"; "Papierkorb leeren" asks once (`/bin/empty`) and removes rows and files at once. |
+| Artikel | `/items` | Later: the person's items from confirmed receipts. |
+| Einstellungen | `/settings` | Base's settings. "Gelernt" and the inputs from Paperless come later, each with its own draft. |
+
+**Delete** (22 Dec 2026): a person's "Löschen" asks nothing: the receipt goes to the bin for 30 days and the notice offers "Rückgängig". The AI's delete goes to the same bin (section 6a). `ReceiptRemoval` is the one place both use.
 
 **Sharing into Belege** from another app on the phone: a `share_target` in the web manifest plus a route that takes the files into a new receipt; built as a stopgap in milestone 1 when base has none by then (section 9).
 

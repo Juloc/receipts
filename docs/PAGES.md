@@ -10,6 +10,10 @@
 - Money: the amount right-aligned; the euro as its sign ("23,47 €", as the drafts show), any other currency as its code (decision 25).
 - Made-up shops and items in every draft (C-06).
 
+## The pages built (owner's choices of 21 and 22 Dec 2026)
+
+The drafts are pictures; the pages are base's parts. List **A by day**, receipt **A two columns**, original **A and B together** (`DocView` small in the receipt, a tap opens it in the whole window), photo **C one step**, bin **B a page of its own**, a delete goes to the bin without a question, with Undo. Addresses and what each page does: [ARCHITECTURE.md](ARCHITECTURE.md) section 5.
+
 ## Milestone 1 pages
 
 ### Belege (`/`)

@@ -17,11 +17,14 @@
 
 - **AI tools** (22 Dec; called through the real tool door in the running app: list, search, create, change, confirm, undo in the right order, refusals): read, search, create, change, confirm, accept, reread, undo, delete (bin 30 days), restore, learned things; migration 004; notice and "Rückgängig" on the receipt page; off until the person switches it on (ARCHITECTURE 6a). Tested through the tool door with an access token; the two dangerous tools' effect through the service runner (no hub in the tests). Not looked at in the running app; `review-light` still to do.
 
+- **The new pages** (22 Dec, branch `pages`): list with reasons, receipt with `DocView` and `LineEditor`, original in the whole window, capture in one step, bin page; a delete goes to the bin with Undo; page pictures in `receipt_pages`. Not looked at with real uploads.
+- **Limits of base 2.0.1-dev.69:** the inline original is at most 70% of the window high (`base/src/Base.Ui/Components/DocView/DocView.css:14`); the Gallery has no actions, so the capture strip uses list rows with a small picture.
+
 ## Branches
 
 - `dev`: everything above; no open branch.
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
-- **Next step:** the pages in the owner's chosen look (list A by day, receipt A two columns, the original in `DocView`, the lines in `LineEditor`) once the base tag with these parts is lifted; amounts in the fields with the language's decimal mark; one way instead of "Hinzufügen" and then "Fertig". The AI tools are on `ai-tools` (above); a page for the bin and the own "Löschen" through it come with the new pages. Milestone 3 (learning) was looked at in the running app on 22 Dec: the first receipt confirmed by hand with another shop name, the second of that shop confirmed itself with it.
+- **Next step:** merge `pages` (review), then the settings pages "Gelernt" and "Eingänge", each with its approved draft; `review-light` for the AI tools.
 
 ## Waiting for base (asked 2026-12-13)
 
