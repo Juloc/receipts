@@ -30,14 +30,17 @@ internal static class ReadStore
         await tx.QueryAsync("select shop_id, kind, value_norm from shop_signs where user_id is null or user_id = $1",
             static r => new ShopSign(r.GetGuid(0), r.GetString(1), r.GetString(2)), ct, owner);
 
-    /// <summary>Another receipt of the owner with the same shop, day and total and the same receipt number or time (the check "maybe_duplicate").</summary>
+    /// <summary>
+    /// Another receipt of the owner with the same shop, day and total and the same receipt number or time (the check "maybe_duplicate"). A shop nobody knows yet is the same shop when its printed name is.
+    /// <see cref="Receipts.ReadReceipt"/> looks the other one up by the same rule for its link.
+    /// </summary>
     public static async ValueTask<Guid?> DuplicateAsync(SqlTx tx, Guid receipt, Guid owner, ParsedReceipt p, CancellationToken ct)
     {
-        if (p.ShopId is null || p.Day is null || p.Total is null || (p.ReceiptNo is null && p.Time is null)) return null;
+        if ((p.ShopId is null && string.IsNullOrWhiteSpace(p.ShopName)) || p.Day is null || p.Total is null || (p.ReceiptNo is null && p.Time is null)) return null;
         var rows = await tx.QueryAsync("""
-            select id from receipts where user_id = $1 and id <> $2 and shop_id = $3 and day = $4 and total = $5
+            select id from receipts where user_id = $1 and id <> $2 and (shop_id = $3 or lower(shop_text) = lower($8::text)) and day = $4 and total = $5
               and (($6::text is not null and receipt_no = $6) or ($7::time is not null and time = $7)) order by created_at limit 1
-            """, static r => r.GetGuid(0), ct, owner, receipt, p.ShopId, p.Day, p.Total, p.ReceiptNo, p.Time);
+            """, static r => r.GetGuid(0), ct, owner, receipt, p.ShopId, p.Day, p.Total, p.ReceiptNo, p.Time, p.ShopName);
         return rows.Count == 1 ? rows[0] : null;
     }
 

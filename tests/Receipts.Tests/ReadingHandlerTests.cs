@@ -231,6 +231,27 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
+    public async Task The_same_receipt_twice_is_marked_as_a_duplicate_also_when_nobody_knows_its_shop()
+    {
+        var (kit, a, b) = await StartAsync();
+        await using var cleanup = kit;
+        var c = CorpusReceipt.Load("34-unbekannter-laden");
+        var handler = Handler(kit, new FakeOcr(_ => Read(c)));
+        var other = await Waiting(kit, b, c);
+        await handler.RunAsync(Job(other.Id, other.Version), default);
+        var first = await Waiting(kit, a, c);
+        await handler.RunAsync(Job(first.Id, first.Version), default);
+        var second = await Waiting(kit, a, c);
+        await handler.RunAsync(Job(second.Id, second.Version), default);
+
+        const string marked = "select 'maybe_duplicate' = any(reasons) from receipts where id = $1";
+        Assert.False(await Scalar<bool>(kit, marked, first.Id));          // the same receipt of another person says nothing
+        Assert.True(await Scalar<bool>(kit, marked, second.Id));
+        var page = await (await kit.Client.SendAsync(kit.Get("/r/" + second.Id.ToString("D"), a.Cookie))).Content.ReadAsStringAsync();
+        Assert.Contains("/r/" + first.Id.ToString("D"), page);             // the way to the other one
+    }
+
+    [Fact]
     public void The_pages_of_later_originals_count_on_and_only_all_digital_text_is_rung_text()
     {
         var one = new OcrResult([new OcrLine("a", 0, 0, 1, 1, 1f, 1), new OcrLine("b", 0, 0, 1, 1, 1f, 2)], "pdf_text", 2);
