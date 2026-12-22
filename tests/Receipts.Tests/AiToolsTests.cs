@@ -5,11 +5,13 @@ using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Web;
 using Base.Web.Files;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Receipts.Ai;
+using Receipts.Reading;
 using Receipts.Receipts;
 using Receipts.Workers;
 
@@ -408,9 +410,15 @@ public partial class ReceiptPagesTests
         Assert.Equal("to_check", await StateOf(kit, id));
         var start = await Whole(kit, id);
 
+        // the job of an older version still waits (the first upload's, that the person's typing overtook): the new reading gets a job of its own, else nothing would ever read the receipt
+        await using (var tx = await SqlTx.BeginAsync(kit.App.Services.GetRequiredService<DataSources>().Write, default))
+        {
+            Assert.True(await ReadReceiptHandler.QueueAsync(kit.App.Services.GetRequiredService<Jobs>(), tx, id, 0, default));
+            await tx.CommitAsync(default);
+        }
         var again = await Ok(kit, model, "reread_receipt", new { id, version = await Version(kit, id) });
         Assert.Equal("reading", again.Text("state"));
-        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1", id.ToString("D")));
+        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1 and state = 'waiting'", ReadReceiptHandler.KeyOf(id, again.Number("version"))));
         await Refused(kit, model, "receipt.still_being_read", "undo_receipt_change", new { id = Change(again) });
 
         await Handler(kit, new FakeOcr(_ => Read(c))).RunAsync(Job(id, again.Number("version")), default);
@@ -505,7 +513,7 @@ public partial class ReceiptPagesTests
         var (id, _) = await Waiting(kit, a, c);
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/capture/{id}/done", [])).StatusCode);          // "Fertig": the reading is due
         var version = await Version(kit, id);
-        await Exec(kit, "delete from jobs where kind = 'receipt.read' and key = $1", id.ToString("D"));                 // the job ran (and did nothing) while the receipt was binned
+        await Exec(kit, "delete from jobs where kind = 'receipt.read' and key like $1 || '.%'", id.ToString("D"));                 // the job ran (and did nothing) while the receipt was binned
         await Delete(kit, a, id);
 
         await Handler(kit, new FakeOcr(_ => Read(c))).RunAsync(Job(id, version), default);
@@ -515,7 +523,7 @@ public partial class ReceiptPagesTests
         // binned while the reader works: nothing either
         var model = await ModelOf(kit, a);
         await Ok(kit, model, "restore_receipt", new { id });
-        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1", id.ToString("D")));
+        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key like $1 || '.%'", id.ToString("D")));
         await Handler(kit, new FakeOcr(_ => Read(c), () => Delete(kit, a, id).GetAwaiter().GetResult())).RunAsync(Job(id, version), default);
         Assert.Equal(0, await Scalar<long>(kit, "select (select count(*) from receipt_lines where receipt_id = $1) + (select count(*) from read_runs where receipt_id = $1)", id));
         Assert.Equal(0, await Notices(kit, a.Id));
@@ -547,7 +555,7 @@ public partial class ReceiptPagesTests
         await Delete(kit, a, id);
         await Ok(kit, await ModelOf(kit, a), "restore_receipt", new { id });
         Assert.Equal("reading", await StateOf(kit, id));
-        Assert.Equal(0, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1", id.ToString("D")));
+        Assert.Equal(0, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key like $1 || '.%'", id.ToString("D")));
         Assert.Equal(HttpStatusCode.OK, await Status(kit, a, $"/capture/{id}"));
     }
 

@@ -41,7 +41,7 @@ internal static class ReceiptRemoval
         await ReprofileAsync(tx, receipt, owner, now, ct);
         // the reading job did nothing while the receipt was in the bin
         if (found[0].State == ReceiptStates.Reading && found[0].ReadDue)
-            await jobs.QueueAsync(tx, ReadReceiptHandler.JobKind, receipt.ToString("D"), new ReadPayload(found[0].Version), ct: ct);
+            await ReadReceiptHandler.QueueAsync(jobs, tx, receipt, found[0].Version, ct);
         return true;
     }
 

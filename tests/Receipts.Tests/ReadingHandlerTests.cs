@@ -207,8 +207,8 @@ public partial class ReceiptPagesTests
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/capture/{id}/done", [])).StatusCode);
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/capture/{id}/done", [])).StatusCode);
 
-        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1 and state = 'waiting'", id.ToString("D")));
-        Assert.Equal(version, await Scalar<int>(kit, "select (payload->>'version')::int from jobs where kind = 'receipt.read' and key = $1", id.ToString("D")));
+        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key like $1 || '.%' and state = 'waiting'", id.ToString("D")));
+        Assert.Equal(version, await Scalar<int>(kit, "select (payload->>'version')::int from jobs where kind = 'receipt.read' and key like $1 || '.%'", id.ToString("D")));
     }
 
     [Fact]

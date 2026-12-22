@@ -46,7 +46,7 @@ public sealed class FinishCapture(FileDisk disk, TimeProvider clock, Jobs jobs) 
         if (kept > 0)
         {
             await c.Tx.ExecAsync("update receipts set read_due = true where id = $1 and user_id = $2", c.Ct, c.In, c.UserId);
-            await jobs.QueueAsync(c.Tx, ReadReceiptHandler.JobKind, c.In.ToString("D"), new ReadPayload(owned[0]), ct: c.Ct);
+            await ReadReceiptHandler.QueueAsync(jobs, c.Tx, c.In, owned[0], c.Ct);
         }
         return new FinishResult(kept, refused);
     }

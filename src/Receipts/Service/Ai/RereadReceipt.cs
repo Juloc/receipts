@@ -29,7 +29,7 @@ public sealed class RereadReceipt(TimeProvider clock, Jobs jobs) : Service<Recei
             update receipts set state = 'reading', read_due = true, version = $3, updated_at = $4, reasons = '{}', accepted_difference = null, fingerprint = null, confirmed_at = null, confirmed_by = null
             where id = $1 and user_id = $2
             """, c.Ct, c.In.Id, c.UserId, version, now);
-        await jobs.QueueAsync(c.Tx, ReadReceiptHandler.JobKind, c.In.Id.ToString("D"), new ReadPayload(version), ct: c.Ct);
+        await ReadReceiptHandler.QueueAsync(jobs, c.Tx, c.In.Id, version, c.Ct);
         return await AiCommon.RecordAsync(c, c.In.Id, "reread", "reread_receipt", snapshot, before, version, now);
     }
 }
