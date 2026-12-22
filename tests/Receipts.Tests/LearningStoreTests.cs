@@ -163,6 +163,30 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
+    public async Task A_shop_put_right_on_a_confirmed_receipt_replaces_what_its_signs_said()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await Waits(kit, a, null, "Hofladen Beispiel", [new("HOFMILCH 1,29 B", "HOFMILCH", 1.29m), new("Tomaten 1,99 B", "Tomaten", 1.99m)]);
+        await Confirm(kit, a, id);
+        const string signs = "select string_agg(distinct k.name, ',') from shop_signs s join shops k on k.id = s.shop_id where s.user_id = $1";
+        Assert.Equal("Hofladen Beispiel", await Scalar<string>(kit, signs, a.Id));
+
+        var form = new Dictionary<string, string>
+        {
+            ["version"] = (await Scalar<int>(kit, "select version from receipts where id = $1", id)).ToString(), ["act"] = "save", ["shop"] = "Bauernmarkt Muster", ["day"] = DateTime.UtcNow.ToString("yyyy-MM-dd"), ["time"] = "",
+            ["kind"] = "receipt", ["payment"] = "", ["currency"] = "EUR", ["total"] = "3,28",
+            ["l0_kind"] = "item", ["l0_name"] = "HOFMILCH", ["l0_qty"] = "1", ["l0_unit"] = "", ["l0_amount"] = "1,29",
+            ["l1_kind"] = "item", ["l1_name"] = "Tomaten", ["l1_qty"] = "1", ["l1_unit"] = "", ["l1_amount"] = "1,99",
+        };
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, form)).StatusCode);
+
+        Assert.Equal("confirmed", await Scalar<string>(kit, "select state from receipts where id = $1", id));
+        Assert.Equal("Bauernmarkt Muster", await Scalar<string>(kit, signs, a.Id));                 // the next receipt with this header is read as the right shop
+        Assert.Equal("Bauernmarkt Muster", await Scalar<string>(kit, "select k.name from receipts r join shops k on k.id = r.shop_id where r.id = $1", id));
+    }
+
+    [Fact]
     public async Task A_save_keeps_the_printed_line_and_deleting_the_receipt_forgets_its_signs()
     {
         var (kit, a, _) = await StartAsync();

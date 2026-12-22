@@ -65,6 +65,9 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
                 confirmed_by = case when $13 = 'confirmed' then confirmed_by else null end
             where id = $1 and user_id = $2
             """, c.Ct, c.In.Id, row.Owner, clean.Shop, clean.Day, clean.Time, clean.Kind, clean.Payment, clean.Currency, clean.Total, sums.Reasons.ToArray(), version, now, state, moneyChanged, zones.For(c.Caller).Id);
+        // another shop on a receipt that stays confirmed is never confirmed again, so it teaches here (a confirmed receipt without a shop of its own is one whose shop was just changed)
+        if (state == ReceiptStates.Confirmed && (await c.Tx.QueryAsync("select 1 from receipts where id = $1 and user_id = $2 and shop_id is null and shop_origin = 'person'", static r => r.GetInt32(0), c.Ct, c.In.Id, row.Owner)).Count > 0)
+            await LearningStore.LearnShopAsync(c.Tx, c.In.Id, row.Owner, now, c.Ct);
         return version;
     }
 }

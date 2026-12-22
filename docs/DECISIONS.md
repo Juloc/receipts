@@ -35,3 +35,4 @@ One sentence per decision, with its reason. Newest at the end.
 31. **A shop teaches when `shop_origin` is `person` or `parser`, never `ai` or unknown, and never by `auto`** (22 Dec 2026): a person's confirm of the printed name the reader found is their word; with `person` alone nothing would ever be learned, because no shop is known yet.
 32. **A token fix never touches a word with a digit** (22 Dec 2026): learning can rename, it can never change money.
 33. **A profile learns frame words only from the printed line, never from the name a person typed** (22 Dec 2026): a chain's profile is shared, so free text must not reach it.
+34. **A shop the person picks replaces what a sign said before, also on a receipt that stays confirmed** (22 Dec 2026): a wrongly learned shop would otherwise come back with every receipt of that header, and a digital one would even confirm itself with it.

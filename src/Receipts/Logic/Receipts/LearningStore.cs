@@ -12,27 +12,13 @@ internal static class LearningStore
 {
     private const int MaxLineFixes = 5000;
 
-    private sealed record Head(string Kind, Guid? Shop, string? ShopText, string? Origin, string? Reader, string? Layout);
+    internal sealed record Head(string Kind, Guid? Shop, string? ShopText, string? Origin, string? Reader, string? Layout);
 
     /// <summary>Learns from a receipt that a person has just confirmed; called by <see cref="ReceiptStore.ConfirmAsync"/> alone, never for <c>auto</c> (R11).</summary>
     public static async ValueTask LearnAsync(SqlTx tx, Guid receipt, Guid owner, DateTimeOffset now, CancellationToken ct)
     {
-        var rows = await tx.QueryAsync("select kind, shop_id, shop_text, shop_origin, reader, layout::text from receipts where id = $1 and user_id = $2",
-            static r => new Head(r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
-                r.IsDBNull(5) ? null : r.GetString(5)), ct, receipt, owner);
-        if (rows.Count != 1) return;
-        var head = rows[0];
-        // a shop the person typed, or the printed name the parser found and they confirmed: their word either way
-        if ((head.Shop ?? await ShopOfAsync(tx, receipt, owner, head, now, ct)) is not { } shop) return;
-        var layout = head.Layout is null ? null : JsonSerializer.Deserialize<LayoutSample>(head.Layout, JsonSerializerOptions.Web);
-
-        if (layout is not null)
-            foreach (var sign in Learning.SignsOf(layout, shop, head.Kind, head.Origin))
-                await tx.ExecAsync("""
-                    insert into shop_signs (id, shop_id, user_id, kind, value_norm, source_receipt)
-                    select gen_random_uuid(), $1, $2, $3, $4, $5 where not exists (select 1 from shop_signs where user_id is null and kind = $3 and value_norm = $4)
-                    on conflict do nothing
-                    """, ct, sign.ShopId, owner, sign.Kind, sign.ValueNorm, receipt);
+        if (await LearnShopAsync(tx, receipt, owner, now, ct) is not { } known) return;
+        var (shop, head, layout) = known;
 
         var lines = await tx.QueryAsync("select raw, name, kind, item_id, origin from receipt_lines where receipt_id = $1 and user_id = $2 order by position",
             static r => new TaughtLine(r.IsDBNull(0) ? null : r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.GetString(4)), ct, receipt, owner);
@@ -50,6 +36,32 @@ internal static class LearningStore
         if (head.Reader is not (Rungs.Text or Rungs.Ocr) || layout is null) return;
         await tx.ExecAsync("update receipts set layout = $3::jsonb where id = $1 and user_id = $2", ct, receipt, owner, JsonSerializer.Serialize(Learning.WithFrameWords(layout, lines), JsonSerializerOptions.Web));
         await RebuildProfileAsync(tx, shop, now, ct);
+    }
+
+    /// <summary>
+    /// Learns the shop and its signs, and nothing of the lines. Also for a shop the person changes on a receipt that stays confirmed: a receipt that confirmed itself with the wrong shop is put right there, and never confirmed again.
+    /// Null when the receipt has no shop anybody named.
+    /// </summary>
+    public static async ValueTask<(Guid Shop, Head Head, LayoutSample? Layout)?> LearnShopAsync(SqlTx tx, Guid receipt, Guid owner, DateTimeOffset now, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("select kind, shop_id, shop_text, shop_origin, reader, layout::text from receipts where id = $1 and user_id = $2",
+            static r => new Head(r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
+                r.IsDBNull(5) ? null : r.GetString(5)), ct, receipt, owner);
+        if (rows.Count != 1) return null;
+        var head = rows[0];
+        // a shop the person typed, or the printed name the parser found and they confirmed: their word either way
+        if ((head.Shop ?? await ShopOfAsync(tx, receipt, owner, head, now, ct)) is not { } shop) return null;
+        var layout = head.Layout is null ? null : JsonSerializer.Deserialize<LayoutSample>(head.Layout, JsonSerializerOptions.Web);
+
+        if (layout is not null)
+            foreach (var sign in Learning.SignsOf(layout, shop, head.Kind, head.Origin))
+                await tx.ExecAsync("""
+                    insert into shop_signs (id, shop_id, user_id, kind, value_norm, source_receipt)
+                    select gen_random_uuid(), $1, $2, $3, $4, $5 where not exists (select 1 from shop_signs where user_id is null and kind = $3 and value_norm = $4)
+                    on conflict (coalesce(user_id, '00000000-0000-0000-0000-000000000000'), kind, value_norm) do update set shop_id = excluded.shop_id, source_receipt = excluded.source_receipt
+                      where $6 and shop_signs.shop_id <> excluded.shop_id
+                    """, ct, sign.ShopId, owner, sign.Kind, sign.ValueNorm, receipt, head.Origin == "person");      // a shop the person picked corrects what the sign said before; else the wrong shop would come back, and confirm itself
+        return (shop, head, layout);
     }
 
     /// <summary>The shop of a receipt that has only a name: a built-in chain or the owner's own shop of that name, else a new own one. Null when there is no name, or the name is nobody's word (the AI's, or unknown).</summary>
