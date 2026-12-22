@@ -2,7 +2,7 @@ using Base.Ui;
 
 namespace Receipts.Receipts;
 
-/// <summary>The original in the whole window (base's <c>DocView</c>, full): close leads back to the receipt, the download gives the file as it was uploaded (the first one of several). Without a picture there is nothing to show: the receipt's page.</summary>
+/// <summary>The original in the whole window (base's <c>DocView</c>, full): close leads back to the receipt, the download gives the file as it was uploaded (with several originals the receipt lists them). Without a picture there is nothing to show: the receipt's page.</summary>
 [Budget(Calls = 2, Trips = 8)]
 [Page("/r/{id:guid}/original", "receipts.read")]
 public sealed class OriginalPage(ReadReceipt read, EnsurePagePictures pictures) : Page
@@ -21,7 +21,7 @@ public sealed class OriginalPage(ReadReceipt read, EnsurePagePictures pictures) 
         public void Write(ref Html h)
         {
             var title = v.Shop.Length > 0 ? v.Shop : System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(h.Texts.Get("receipt.untitled")));
-            new DocView("bon", title, Pictures.Of(v)) { Full = true, CloseHref = "/r/" + v.Id.ToString("D"), DownloadHref = $"/files/{v.Sources[0].FileId:D}" }.Write(ref h);
+            new DocView("bon", title, Pictures.Of(v)) { Full = true, CloseHref = "/r/" + v.Id.ToString("D"), DownloadHref = v.Sources.Count == 1 ? $"/files/{v.Sources[0].FileId:D}" : null }.Write(ref h);
         }
     }
 

@@ -63,6 +63,22 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
+    public async Task A_stale_form_with_a_wrong_field_is_refused_as_stale_and_keeps_its_version()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var old = await VersionOf(kit, a, id);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(old, "5,00", "5,00"))).StatusCode);
+
+        // stale and wrong at once: the page shown again must not take the newer version, or the mended form would be saved over it
+        var refused = await Post(kit, a, "/r/" + id, Form(old, "abc", "9,00"));
+        Assert.Contains($"name=\"version\" value=\"{old}\"", await refused.Content.ReadAsStringAsync());
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, Form(old, "9,00", "9,00"))).StatusCode);
+        Assert.Equal(5.00m, await Scalar<decimal>(kit, "select total from receipts where id = $1", id));
+    }
+
+    [Fact]
     public async Task A_moved_removed_and_added_line_keeps_the_right_printed_text()
     {
         var (kit, a, _) = await StartAsync();

@@ -72,7 +72,8 @@ public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider cl
             Sub = static (ref Html h, ReceiptListRow r) =>
             {
                 // a receipt that waits says why, in words, in place of the number of its lines
-                if (r.Reason is null && r.LineCount > 0) { h.T(ReceiptWords.Lines(r.LineCount), ("n", r.LineCount)); h.Text(" "); }
+                var lines = r.Reason is null && r.LineCount > 0;
+                if (lines) { h.T(ReceiptWords.Lines(r.LineCount), ("n", r.LineCount)); h.Text(r.Shared ? " · " : " "); }
                 if (r.Shared) { h.T("receipts.shared"); h.Text(" "); }
                 Badge.Write(ref h, ReceiptWords.State(r.State), ReceiptWords.BadgeKind(r.State));
                 if (r.Reason is { } reason) { h.Text(" "); h.TryT("reason." + reason); }

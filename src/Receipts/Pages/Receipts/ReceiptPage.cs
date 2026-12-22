@@ -25,8 +25,8 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
     private ReceiptView _v = null!;
     private string _tab = "pos";
     private bool _mayWrite;                // the permission AND the receipt's own right (owner, or a share with can_write): P2, P7
-    private bool _staleSave;               // the save itself was refused as changed in the meantime: the form keeps the version the typed values are based on (P1)
-    private string _postedVersion = "";
+    private bool _stale;                   // a step was refused because the receipt changed in the meantime: the page offers to load it anew
+    private int? _formVersion;             // after a post: the version what is typed is based on; a form shown again always keeps it, so it can never be saved over a newer receipt (P1)
 
     public override async ValueTask Load(PageContext c)
     {
@@ -58,7 +58,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var here = "/r/" + id.ToString("D");
         _ = int.TryParse(Field(form, "version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version);
-        _postedVersion = version.ToString(CultureInfo.InvariantCulture);
+        _formVersion = version;
         var act = Field(form, "act");
         // these three are steps of their own: what is typed in the form is not written first
         if (act == "ai_undo")
@@ -83,8 +83,8 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
         if (form.GetAll("shop").Count > 0)
         {
             var saved = await c.Run(save, new SaveReceiptInput(id, version, Field(form, "shop"), Field(form, "day"), Field(form, "time"), Field(form, "kind"), Field(form, "payment"), Field(form, "currency"), Field(form, "total"), ReadLines(form)));
-            if (!saved.Ok) { _staleSave = saved.Error!.Kind == ErrorKind.Conflict && saved.Error.Fields is not { Count: > 0 }; return Answer(saved.Error!); }
-            version = saved.Value;
+            if (!saved.Ok) return Answer(saved.Error!);
+            _formVersion = version = saved.Value;
         }
         switch (act)
         {
@@ -100,7 +100,11 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
     }
 
     /// <summary>A wrong field shows the form again with it named (FORM-02); an error of the whole receipt ("changed in the meantime", "the sums differ") shows the page again with the notice at the top and what was typed kept, never a bare error page.</summary>
-    private static PageResult Answer(Error e) => e.Kind == ErrorKind.Conflict && e.Fields is not { Count: > 0 } ? PageResult.Again(e) : PageResult.From(e);   // "not found" stays a 404, never the page again
+    private PageResult Answer(Error e)
+    {
+        _stale = e.Code == "receipt.changed";
+        return e.Kind == ErrorKind.Conflict && e.Fields is not { Count: > 0 } ? PageResult.Again(e) : PageResult.From(e);   // "not found" stays a 404, never the page again
+    }
 
     // ---- the page ----
 
@@ -137,7 +141,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
     {
         public void Write(ref Html h)
         {
-            h.At(stamp.At);
+            h.Stamp(stamp.At);
             if (stamp.By == "ai") { h.Text(" · "); h.T("who.ai"); }
             else if (stamp.By == "reading") { h.Text(" · "); h.T("who.reading"); }
             else if (stamp.By == "person" && stamp.Name is { Length: > 0 } name) { h.Text(" · "); h.Text(name); }
@@ -174,7 +178,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
             return new El(Tag.Div, head, new Card("receipt.lines", lines)).Class("stack");
         });
 
-        return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", _staleSave ? _postedVersion : v.Version.ToString(CultureInfo.InvariantCulture)),
+        return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", (_formVersion ?? v.Version).ToString(CultureInfo.InvariantCulture)),
             // the first button of the form is what Enter sends: a save, never a step of its own
             new El(Tag.Div, new Button("common.save") { Name = "act", Value = "save" }).Flag(Attr.Hidden),
             new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), fields) { Id = FormId };
@@ -254,7 +258,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
     }
 
     /// <summary>
-    /// The originals: the page pictures in base's document view (a tap opens the full view), without any original the empty state with "Foto" as long as it can still be added. Originals that cannot be drawn are offered as files.
+    /// The originals: the page pictures in base's document view (a tap opens the full view), without any original the empty state with "Foto" as long as it can still be added. Several originals, and ones that cannot be drawn, are also offered as files.
     /// </summary>
     private IComponent Original()
     {
@@ -263,9 +267,11 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
             return new Card("receipt.bon", _mayWrite && !v.Shared && v.State == ReceiptStates.Reading
                 ? new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text", $"/capture/{v.Id:D}", "receipt.add_original")
                 : new EmptyState(Ic.Image, "receipt.no_image", "receipt.no_image_text"));
-        if (Pictures.Of(v) is { Length: > 0 } pages)
-            return new Localised((_, texts) => new DocView("bon", v.Shop.Length > 0 ? v.Shop : Words(texts, "receipt.untitled"), pages) { FullHref = $"/r/{v.Id:D}/original" });
-        return new Card("receipt.bon", new RowList(v.Sources.Select(s => (IComponent)new ListRow(new Lead("file"), new Text(s.Name), null) { Href = $"/files/{s.FileId:D}" }).ToArray()));
+        var files = new Card("receipt.files", new RowList(v.Sources.Select(s => (IComponent)new ListRow(new Lead("file"), new Text(s.Name), null) { Href = $"/files/{s.FileId:D}" }).ToArray()));
+        if (Pictures.Of(v) is not { Length: > 0 } pages) return files;
+        var view = new Localised((_, texts) => new DocView("bon", v.Shop.Length > 0 ? v.Shop : Words(texts, "receipt.untitled"), pages) { FullHref = $"/r/{v.Id:D}/original" });
+        // one drawn original is downloaded from the full view; with several, or one that cannot be drawn, the files stand under the view, so each can be opened
+        return v.Sources.Count == 1 ? view : new El(Tag.Div, view, files).Class("stack");
     }
 
     public override void Define(PageBody page)
@@ -273,7 +279,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
         var v = _v;
         if (v.Shop.Length > 0) page.TitleOf(v.Shop); else page.Title("receipt.untitled");
         page.Back("/").Add(new SubLine(v));
-        if (_staleSave) page.Add(new El(Tag.P, new LinkButton("/r/" + v.Id.ToString("D"), "receipt.reload", ButtonKind.Outline) { IconName = Ic.Refresh }));
+        if (_stale) page.Add(new El(Tag.P, new LinkButton("/r/" + v.Id.ToString("D"), "receipt.reload", ButtonKind.Outline) { IconName = Ic.Refresh }));
         page.Add(new El(Tag.Div, new Capsule("receipt.view", new NavLink("?tab=bon", "receipt.tab_bon", _tab == "bon"), new NavLink("?tab=pos", "receipt.tab_pos", _tab == "pos"))).Class("receipt-tabs"));
 
         var bon = new El(Tag.Div, Original()).Class("receipt-pane").Class("stack");

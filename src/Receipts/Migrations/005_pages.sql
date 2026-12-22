@@ -18,3 +18,6 @@ alter table receipts add column updated_user uuid references users on delete set
 alter table receipts add column deleted_by text check (deleted_by in ('person','ai'));
 -- a person has changed what stands on the receipt since it was read, so reading it again would write over their work
 alter table receipts add column hand_changed boolean not null default false;
+-- receipts from before: a line or the shop a person wrote says the same
+update receipts r set hand_changed = true
+where r.shop_origin = 'person' or exists (select 1 from receipt_lines l where l.receipt_id = r.id and l.user_id = r.user_id and l.origin = 'person');

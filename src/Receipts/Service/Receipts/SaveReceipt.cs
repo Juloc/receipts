@@ -15,10 +15,11 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
 
     protected override async ValueTask<Result<int>> Run(Call<SaveReceiptInput> c)
     {
-        var (clean, check) = ReceiptInput.Clean(c.In);       // once: the wrong fields come back as the error of the save (FORM-02)
-        if (clean is null) return check.Error!;
+        // the version first: a stale form is refused as stale even when a field is wrong too, so mending the field never turns it into a save over the newer receipt
         if (await ReceiptStore.LockAsync(c.Tx, c.In.Id, c.UserId, c.Ct) is not { } row) return Error.NotFound();
         if (row.Version != c.In.Version) return Error.Conflict("receipt.changed", "The receipt was changed in the meantime.");
+        var (clean, check) = ReceiptInput.Clean(c.In);       // once: the wrong fields come back as the error of the save (FORM-02)
+        if (clean is null) return check.Error!;
 
         // the form's row i is the i-th stored line (the version matched, so these are the lines the form was made from)
         var stored = await ReceiptWrite.FullLinesAsync(c.Tx, c.In.Id, row.Owner, c.Ct);

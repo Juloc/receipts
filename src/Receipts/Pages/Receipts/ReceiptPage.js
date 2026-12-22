@@ -6,6 +6,8 @@ if (box) {
   const id = box.dataset.reading;
   let typed = false, done = false;
   document.getElementById('receipt-form')?.addEventListener('input', () => { typed = true; });
+  // the line editor's keys (add, move, remove) change the form without an input event
+  document.getElementById('receipt-form')?.addEventListener('click', (e) => { if (e.target.closest('b-lines button')) typed = true; });
   const refresh = () => { if (!typed && !done) { done = true; location.reload(); } };
   subscribe('/api/live/receipts', 'read', (data) => { if (String(data).trim() === id) refresh(); });
   // the reading may have ended between the writing of the page and the start of the stream: ask once
