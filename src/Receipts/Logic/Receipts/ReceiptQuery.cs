@@ -17,7 +17,8 @@ internal static class ReceiptQuery
                   and ((d.receipt_no is not null and d.receipt_no = r.receipt_no) or (d.time is not null and d.time = r.time)) order by d.created_at limit 1),
                r.confirmed_by,
                (select a.kind from receipt_ai_changes a where r.user_id = $2 and a.receipt_id = r.id and a.user_id = $2 and a.undone_at is null and a.version_after = r.version order by a.created_at desc, a.id desc limit 1),
-               (select a.created_at from receipt_ai_changes a where r.user_id = $2 and a.receipt_id = r.id and a.user_id = $2 and a.undone_at is null and a.version_after = r.version order by a.created_at desc, a.id desc limit 1)
+               (select a.created_at from receipt_ai_changes a where r.user_id = $2 and a.receipt_id = r.id and a.user_id = $2 and a.undone_at is null and a.version_after = r.version order by a.created_at desc, a.id desc limit 1),
+               (select a.id from receipt_ai_changes a where r.user_id = $2 and a.receipt_id = r.id and a.user_id = $2 and a.undone_at is null and a.version_after = r.version order by a.created_at desc, a.id desc limit 1)
         from visible_receipts($2) r left join shops s on s.id = r.shop_id
         where r.id = $1
         """;
@@ -34,7 +35,7 @@ internal static class ReceiptQuery
         """;
 
     private sealed record Head(Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, decimal? Subtotal, decimal? Rounding, string Payment, string Source,
-        decimal? Accepted, byte[]? Fingerprint, DateTimeOffset CreatedAt, bool Shared, bool CanWrite, string[] Reasons, Guid? DuplicateOf, string? ConfirmedBy, string? AiKind, DateTimeOffset? AiAt);
+        decimal? Accepted, byte[]? Fingerprint, DateTimeOffset CreatedAt, bool Shared, bool CanWrite, string[] Reasons, Guid? DuplicateOf, string? ConfirmedBy, string? AiKind, DateTimeOffset? AiAt, Guid? AiId);
 
     /// <summary>The receipt <paramref name="id"/> as <paramref name="user"/> may see it, or null.</summary>
     public static async ValueTask<ReceiptView?> ReadAsync(SqlScope sql, Guid id, Guid user, CancellationToken ct)
@@ -43,7 +44,7 @@ internal static class ReceiptQuery
         var head = batch.Add(HeadSql, static r => new Head(r.GetGuid(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetFieldValue<TimeOnly>(6),
             r.GetString(7).Trim(), r.IsDBNull(8) ? null : r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetDecimal(9), r.IsDBNull(10) ? null : r.GetDecimal(10), r.GetString(11), r.GetString(12), r.IsDBNull(13) ? null : r.GetDecimal(13),
             r.IsDBNull(14) ? null : r.GetFieldValue<byte[]>(14), r.GetFieldValue<DateTimeOffset>(15), r.GetBoolean(16), r.GetBoolean(17), r.GetFieldValue<string[]>(18), r.IsDBNull(19) ? null : r.GetGuid(19),
-            r.IsDBNull(20) ? null : r.GetString(20), r.IsDBNull(21) ? null : r.GetString(21), r.IsDBNull(22) ? null : r.GetFieldValue<DateTimeOffset>(22)), id, user);
+            r.IsDBNull(20) ? null : r.GetString(20), r.IsDBNull(21) ? null : r.GetString(21), r.IsDBNull(22) ? null : r.GetFieldValue<DateTimeOffset>(22), r.IsDBNull(23) ? null : r.GetGuid(23)), id, user);
         var lines = batch.Add(LinesSql, static r => new ReceiptLineRow(r.GetInt16(0), r.GetString(1), r.GetString(2), r.GetDecimal(3), r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetDecimal(5), r.GetDecimal(6), r.GetString(7)), id, user);
         var sources = batch.Add(SourcesSql, static r => new SourceRow(r.GetGuid(0), r.GetGuid(1), r.GetInt16(2), r.GetString(3), r.GetString(4)), id, user);
         await batch.RunAsync(ct);
@@ -54,6 +55,6 @@ internal static class ReceiptQuery
         var sums = Sums.Of(money, h.Total, h.Subtotal, h.Rounding, h.Shop.Length > 0, h.Day is not null);
         var accepted = ReceiptStore.Accepted(h.Accepted, h.Fingerprint, sums, Fingerprint.Of(h.Total, h.Currency, money));
         return new ReceiptView(h.Id, h.Version, h.State, h.Kind, h.Shop, h.Day, h.Time, h.Currency, h.Total, h.Payment, h.Source, h.Accepted, accepted, h.CanWrite, h.Shared, h.CreatedAt, lines.Items, sums, sources.Items, h.Reasons, h.DuplicateOf,
-            h.ConfirmedBy, h.AiKind is null ? null : new AiOpenChange(h.AiKind, h.AiAt!.Value));
+            h.ConfirmedBy, h.AiKind is null ? null : new AiOpenChange(h.AiId!.Value, h.AiKind, h.AiAt!.Value));
     }
 }

@@ -18,7 +18,7 @@ public sealed record AiReceiptAt(Guid Id, int? FromLine = null);
 public sealed record AiLine(int Position, string Kind, string Name, string Quantity, string? Unit, string? UnitPrice, string Amount, string Origin);
 
 public sealed record AiReceipt(Guid Id, int Version, string State, string Kind, string Shop, string? Day, string? Time, string Currency, string? Total, string Payment, string Source, string LineTotal, string? Difference,
-    bool DifferenceAccepted, IReadOnlyList<string> Reasons, Guid? DuplicateOf, string? ConfirmedBy, int LineCount, IReadOnlyList<AiLine> Lines, int? NextLine);
+    bool DifferenceAccepted, IReadOnlyList<string> Reasons, Guid? DuplicateOf, string? ConfirmedBy, int LineCount, IReadOnlyList<AiLine> Lines, int? NextLine, Guid? UndoId);
 
 public sealed record AiTextQuery(Guid Id, int Page = 1);
 
@@ -36,7 +36,11 @@ public sealed record AiLinesChange(Guid Id, int Version, IReadOnlyList<AiLineInp
 
 public sealed record AiAccept(Guid Id, int Version, string Difference);
 
-public sealed record ReceiptChanged(Guid Id, int Version, string State, IReadOnlyList<string> Reasons);
+/// <summary>What a write answers. <paramref name="Id"/> is the CHANGE, what <c>undo_receipt_change</c> takes: base records the <c>id</c> of a tool's answer and hands it to the undo, so its Undo button takes back exactly this change.</summary>
+public sealed record ReceiptChanged(Guid Id, Guid ReceiptId, int Version, string State, IReadOnlyList<string> Reasons);
+
+/// <summary>What an undo and a restore answer: the receipt as it stands now.</summary>
+public sealed record ReceiptNow(Guid ReceiptId, int Version, string State, IReadOnlyList<string> Reasons);
 
 /// <param name="What"><c>sign</c> (then <paramref name="Id"/> is the sign), <c>line_fix</c> or <c>token_fix</c> (then <paramref name="Id"/> is the shop).</param>
 public sealed record AiForget(string What, Guid Id, string? Raw = null, string? Wrong = null, string? Right = null);

@@ -23,6 +23,6 @@ public sealed class ReadReceipt(TextCatalog texts) : Service<AiReceiptAt, AiRece
         var reasons = v.Sums.Reasons.Concat(v.Waiting ?? []).Distinct().Select(r => AiCommon.Words(texts, r)).ToList();
         return new AiReceipt(v.Id, v.Version, v.State, v.Kind, v.Shop, v.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture), v.Currency,
             AiCommon.Money(v.Total), v.Payment, v.Source, AiCommon.Money(v.Sums.LineTotal)!, AiCommon.Money(v.Sums.Difference), v.DifferenceAccepted, reasons, v.DuplicateOf, v.ConfirmedBy,
-            v.Lines.Count, lines, from + LinesPerPage < v.Lines.Count ? from + LinesPerPage : null);
+            v.Lines.Count, lines, from + LinesPerPage < v.Lines.Count ? from + LinesPerPage : null, v.AiChange?.Id);
     }
 }

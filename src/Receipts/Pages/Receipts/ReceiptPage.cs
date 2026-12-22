@@ -2,7 +2,6 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
-using Receipts.Ai;
 
 
 namespace Receipts.Receipts;
@@ -15,7 +14,7 @@ namespace Receipts.Receipts;
 // P5: a receipt may have up to 300 lines (ReceiptInput.MaxLines) and every line is a row of five fields, so the editor with its spare lines writes up to about 1 MB; budget-seed.sql seeds one receipt with 300 lines (b2) so the test measures it.
 [Budget(Kb = 1200)]
 [Page("/r/{id:guid}", "receipts.read", MaxBody = 512 * 1024)]
-public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDifference accept, ConfirmReceipt confirm, UndoReceiptChange undo) : Page
+public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDifference accept, ConfirmReceipt confirm, UndoShownAiChange undo) : Page
 {
     private const string FormId = "receipt-form";
     private const int Spares = 3;
@@ -64,9 +63,10 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         // taking back the AI's change is not a save: what is typed in the form is not written first
         if (Field(form, "act") == "ai_undo")
         {
-            var undone = await c.Run(undo, id);
+            _ = Guid.TryParse(Field(form, "change"), out var change);
+            var undone = await c.Run(undo, new ShownAiChange(id, change, version));
             if (!undone.Ok) return Answer(undone.Error!);
-            return PageResult.Redirect(undone.Value.State == "deleted" ? "/" : "/r/" + id.ToString("D"), "hint.ai_undone");
+            return PageResult.Redirect(undone.Value ? "/" : "/r/" + id.ToString("D"), "hint.ai_undone");
         }
         // a browser posts the whole form: the head and the lines are saved first, and the step (accept, confirm) works on what was saved. A post of the version alone takes the step on the receipt as it is.
         if (form.GetAll("shop").Count > 0)
@@ -174,7 +174,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", _staleSave ? _postedVersion : v.Version.ToString(CultureInfo.InvariantCulture)),
             // the first button of the form is what Enter sends: a save, never the step of the sums box
             new El(Tag.Div, new Button("common.save") { Name = "act", Value = "save" }).Flag(Attr.Hidden),
-            head, lineCard) { Id = FormId };
+            new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), head, lineCard) { Id = FormId };
     }
 
     private IComponent ReadOnly()

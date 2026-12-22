@@ -293,7 +293,7 @@ The AI may do with the person's **own** receipts what the person can: read, sear
 
 - **Off until the person switches it on** ("The AI may use my tools", base; `AiToolsOffByDefault`). Every write asks first until the person frees the tool under Settings, AI tools; `delete_receipt` and `forget_learned` are dangerous and always ask.
 - Writes come only through the tool door (`tool.only`), name the version they read, and record before and after (TOOL-06).
-- **Every change can be undone** (`undo_receipt_change`, also "Rückgängig" on the receipt page): the newest open change, only while the version is the one the AI made; a reread after the reading has written.
+- **Every change can be undone** (`undo_receipt_change`, base's "what my AI did", "Rückgängig" on the receipt page): exactly the change pressed (a write answers its id as `id`, which base hands to the undo), only while it is the newest open one and the version is the one that write made (the page also sends the version it shows); a reread after the reading has written.
 - What the AI wrote teaches nothing (R11): changed lines are `origin = 'ai'`, a shop it named is `shop_origin = 'ai'`, its confirmation is `confirmed_by = 'ai'`.
 - Reads answer in pages so an answer stays under the door's size limit.
 - Not yet: sharing, bookings, items and prices, import, adding a photo.

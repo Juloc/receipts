@@ -124,6 +124,39 @@ public partial class ReceiptPagesTests
 
     private static object Line(string name, string amount) => new { name, amount };
 
+    private static Guid Change(Answer write) => write.Value.GetProperty("id").GetGuid();
+
+    private static string HiddenChange(string html) => System.Text.RegularExpressions.Regex.Match(html, "name=\"change\" value=\"([0-9a-f-]{36})\"").Groups[1].Value;
+
+    [Fact]
+    public async Task Bases_undo_button_takes_back_exactly_its_line_and_an_older_one_is_refused_and_stays_open()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var (id, version) = await Saved(kit, a);
+        await SwitchOn(kit, a);
+        await Exec(kit, "insert into freed_tools (user_id, tool, mode, freed_at) select $1, t, 'do_and_tell', now() from unnest(array['change_receipt_lines', 'confirm_receipt']) t", a.Id);
+        var model = new Model(await NewToken(kit, a), a);
+        var start = await Whole(kit, id);
+        var lines = await Ok(kit, model, "change_receipt_lines", new { id, version, lines = new[] { Line("Hafermilch", "2.18") } });
+        var middle = await Whole(kit, id);
+        await Ok(kit, model, "confirm_receipt", new { id, version = lines.Number("version") });
+        var last = await Whole(kit, id);
+        Task<long> LineOf(string tool) => Scalar<long>(kit, "select max(call_line) from ai_changes where user_id = $1 and tool = $2", a.Id, tool);
+        Task<long> Marked(long line) => Scalar<long>(kit, "select count(*) from ai_changes where call_line = $1 and undone_at is not null", line);
+        async Task<HttpStatusCode> Press(long line) => (await Post(kit, a, "/settings/ai-activity", new() { ["line"] = line.ToString() })).StatusCode;
+        var (older, newer) = (await LineOf("change_receipt_lines"), await LineOf("confirm_receipt"));
+
+        Assert.NotEqual(HttpStatusCode.SeeOther, await Press(older));
+        Assert.Equal(0, await Marked(older));
+        Assert.Equal(last, await Whole(kit, id));
+        Assert.Equal(HttpStatusCode.SeeOther, await Press(newer));
+        Assert.Equal(middle, await Whole(kit, id));
+        Assert.Equal(HttpStatusCode.SeeOther, await Press(older));
+        Assert.Equal(start, await Whole(kit, id));
+        Assert.Equal(1, await Marked(older));
+    }
+
     [Fact]
     public async Task The_tools_are_off_until_the_person_switches_them_on_and_a_write_asks_first()
     {
@@ -182,6 +215,9 @@ public partial class ReceiptPagesTests
         await using var cleanup = kit;
         var (id, version) = await Saved(kit, b);
         var model = await ModelOf(kit, a);
+        var owners = await ModelOf(kit, b);
+        var theirs = (await Ok(kit, owners, "change_receipt", new { id, version, shop = "Laden B" })).Value.GetProperty("id").GetGuid();
+        version = await Version(kit, id);
         var before = await Whole(kit, id);
 
         foreach (var shared in new[] { false, true })
@@ -194,7 +230,7 @@ public partial class ReceiptPagesTests
             await Refused(kit, model, "not_found", "confirm_receipt", new { id, version });
             await Refused(kit, model, "not_found", "accept_difference", new { id, version, difference = "1.00" });
             await Refused(kit, model, "not_found", "reread_receipt", new { id, version });
-            await Refused(kit, model, "not_found", "undo_receipt_change", new { id });
+            await Refused(kit, model, "not_found", "undo_receipt_change", new { id = theirs });
             await Refused(kit, model, "not_found", "restore_receipt", new { id });
             Assert.Equal("not_found", (await AsTool<Ai.DeleteReceipt, Guid, None>(kit, a, id)).Error!.Code);
             Assert.Empty((await Ok(kit, model, "read_receipts", new { from = "2026-12-01", to = "2026-12-31" })).Value.GetProperty("receipts").EnumerateArray());
@@ -210,7 +246,7 @@ public partial class ReceiptPagesTests
         Assert.Empty((await Ok(kit, model, "read_learned", new { })).Value.GetProperty("signs").EnumerateArray());
 
         Assert.Equal(before, await Whole(kit, id));
-        Assert.Equal(0, await AiChanges(kit, id));
+        Assert.Equal(1, await AiChanges(kit, id));          // B's own model's, still open
     }
 
     [Fact]
@@ -236,12 +272,13 @@ public partial class ReceiptPagesTests
         Assert.Equal("to_check", changed.Text("state"));
         Assert.Equal("person,ai", await Scalar<string>(kit, "select string_agg(origin, ',' order by position) from receipt_lines where receipt_id = $1", id));
 
-        var back = await Ok(kit, model, "undo_receipt_change", new { id });
+        await Refused(kit, model, "receipt.newer_first", "undo_receipt_change", new { id = Change(kept) });
+        var back = await Ok(kit, model, "undo_receipt_change", new { id = Change(changed) });
         Assert.Equal(first, await Whole(kit, id));
         Assert.Equal(changed.Number("version") + 1, back.Number("version"));
-        await Ok(kit, model, "undo_receipt_change", new { id });
+        await Refused(kit, model, "receipt.nothing_to_undo", "undo_receipt_change", new { id = Change(changed) });
+        await Ok(kit, model, "undo_receipt_change", new { id = Change(kept) });
         Assert.Equal(start, await Whole(kit, id));
-        await Refused(kit, model, "receipt.nothing_to_undo", "undo_receipt_change", new { id });
     }
 
     [Fact]
@@ -251,7 +288,7 @@ public partial class ReceiptPagesTests
         await using var cleanup = kit;
         var (id, version) = await Saved(kit, a);
         var model = await ModelOf(kit, a);
-        await Ok(kit, model, "change_receipt_lines", new { id, version, lines = new[] { Line("Vollmilch", "2.18"), Line("Brot", "3.00") } });
+        var mine = await Ok(kit, model, "change_receipt_lines", new { id, version, lines = new[] { Line("Vollmilch", "2.18"), Line("Brot", "3.00") } });
         var form = Form(await Version(kit, id), "2,18", "2,18");
         form["l1_name"] = "Brötchen";
         form["l1_amount"] = "3,00";
@@ -259,7 +296,7 @@ public partial class ReceiptPagesTests
         Assert.Equal("person,person", await Scalar<string>(kit, "select string_agg(origin, ',' order by position) from receipt_lines where receipt_id = $1", id));
         var after = await Whole(kit, id);
 
-        await Refused(kit, model, "receipt.changed_since", "undo_receipt_change", new { id });
+        await Refused(kit, model, "receipt.changed_since", "undo_receipt_change", new { id = Change(mine) });
         await Refused(kit, model, "receipt.changed", "change_receipt", new { id, version, shop = "x" });
         Assert.Equal(after, await Whole(kit, id));
     }
@@ -281,7 +318,7 @@ public partial class ReceiptPagesTests
         Assert.Equal(0, await Scalar<long>(kit, "select (select count(*) from shop_signs where user_id = $1) + (select count(*) from line_fixes where user_id = $1) + (select count(*) from token_fixes where user_id = $1)", a.Id));
         Assert.Equal(0, await Scalar<long>(kit, "select count(*) from shops where user_id = $1", a.Id));
 
-        await Ok(kit, model, "undo_receipt_change", new { id });
+        await Ok(kit, model, "undo_receipt_change", new { id = Change(confirmed) });
         Assert.Equal(beforeConfirm, await Whole(kit, id));
 
         var empty = await MakeReceipt(kit, a);
@@ -295,7 +332,7 @@ public partial class ReceiptPagesTests
         await using var cleanup = kit;
         var model = await ModelOf(kit, a);
         var made = await Ok(kit, model, "create_receipt", new { shop = "Bäckerei Korn", day = "2026-12-11", total = "3.00", lines = new[] { Line("Brot", "3.00") } });
-        var id = made.Value.GetProperty("id").GetGuid();
+        var id = made.Value.GetProperty("receiptId").GetGuid();
         Assert.Equal("to_check", made.Text("state"));
         Assert.Equal("ai:ai", await Scalar<string>(kit, "select r.shop_origin || ':' || l.origin from receipts r join receipt_lines l on l.receipt_id = r.id where r.id = $1", id));
 
@@ -306,10 +343,11 @@ public partial class ReceiptPagesTests
         Assert.Equal("2026-12-11", read.Text("day"));                 // left out: it stays
         Assert.Equal("3.00", read.Text("total"));
         Assert.Equal(renamed.Number("version"), read.Number("version"));
+        Assert.Equal(Change(renamed), read.Value.GetProperty("undoId").GetGuid());
 
-        await Ok(kit, model, "undo_receipt_change", new { id });
+        await Ok(kit, model, "undo_receipt_change", new { id = Change(renamed) });
         Assert.Equal("Bäckerei Korn", await Scalar<string>(kit, "select shop_text from receipts where id = $1", id));
-        Assert.Equal("deleted", (await Ok(kit, model, "undo_receipt_change", new { id })).Text("state"));
+        Assert.Equal("deleted", (await Ok(kit, model, "undo_receipt_change", new { id = Change(made) })).Text("state"));
         await Refused(kit, model, "not_found", "read_receipt", new { id });
         await Ok(kit, model, "restore_receipt", new { id });
         await Ok(kit, model, "read_receipt", new { id });
@@ -333,14 +371,14 @@ public partial class ReceiptPagesTests
         var again = await Ok(kit, model, "reread_receipt", new { id, version = await Version(kit, id) });
         Assert.Equal("reading", again.Text("state"));
         Assert.Equal(1, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1", id.ToString("D")));
-        await Refused(kit, model, "receipt.still_being_read", "undo_receipt_change", new { id });
+        await Refused(kit, model, "receipt.still_being_read", "undo_receipt_change", new { id = Change(again) });
 
         await Handler(kit, new FakeOcr(_ => Read(c))).RunAsync(Job(id, again.Number("version")), default);
         Assert.NotEqual(start, await Whole(kit, id));
         var text = await Ok(kit, model, "read_receipt_text", new { id });
         Assert.True(text.Value.GetProperty("lines").GetArrayLength() > 3);
 
-        await Ok(kit, model, "undo_receipt_change", new { id });
+        await Ok(kit, model, "undo_receipt_change", new { id = Change(again) });
         Assert.Equal(start, await Whole(kit, id));
 
         var manual = await MakeReceipt(kit, a);
@@ -372,7 +410,7 @@ public partial class ReceiptPagesTests
             Assert.DoesNotContain("Frischmarkt", await (await kit.Client.SendAsync(kit.Get("/?kind=month&day=2026-12-01", who.Cookie))).Content.ReadAsStringAsync());
         }
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, a, $"/r/{id}/delete", [])).StatusCode);
-        foreach (var tool in new[] { "read_receipt", "read_receipt_text", "undo_receipt_change" }) await Refused(kit, model, "not_found", tool, new { id });
+        foreach (var tool in new[] { "read_receipt", "read_receipt_text" }) await Refused(kit, model, "not_found", tool, new { id });
         await Refused(kit, model, "not_found", "change_receipt_lines", new { id, version, lines = new[] { Line("Brot", "3.00") } });
         await Refused(kit, model, "not_found", "confirm_receipt", new { id, version });
         foreach (var (tool, arguments) in new (string, object)[] { ("read_receipts", new { from = "2026-01-01", to = "2026-12-31" }), ("search_receipts", new { query = "Vollmilch" }), ("read_review_queue", new { }) })
@@ -511,17 +549,21 @@ public partial class ReceiptPagesTests
 
         // the whole form is posted with the button: nothing of it is saved first
         var form = Form(await Version(kit, id), "9,99", "9,99", "ai_undo");
+        form["change"] = HiddenChange(page);
+        var stale = new Dictionary<string, string>(form) { ["version"] = version.ToString() };          // a page from before the AI's write
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(kit, a, "/r/" + id, stale)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, new(form))).StatusCode);
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/r/" + id, form)).StatusCode);
         Assert.Equal(start, await Whole(kit, id));
         Assert.DoesNotContain("value=\"ai_undo\"", await (await kit.Client.SendAsync(kit.Get("/r/" + id, a.Cookie))).Content.ReadAsStringAsync());
 
         // confirmed by the AI, then saved by the person: the button goes, the sentence about the confirmation stays
-        await Ok(kit, model, "confirm_receipt", new { id, version = await Version(kit, id) });
+        var again = await Ok(kit, model, "confirm_receipt", new { id, version = await Version(kit, id) });
         var confirmed = await (await kit.Client.SendAsync(kit.Get("/r/" + id, a.Cookie))).Content.ReadAsStringAsync();
         Assert.Contains("Die KI hat den Beleg bestätigt.", confirmed);
         Assert.Contains("value=\"ai_undo\"", confirmed);
 
-        await Ok(kit, model, "undo_receipt_change", new { id });
+        await Ok(kit, model, "undo_receipt_change", new { id = Change(again) });
         await Ok(kit, model, "change_receipt_lines", new { id, version = await Version(kit, id), lines = new[] { Line("Hafermilch", "2.18") } });
         var same = Form(await Version(kit, id), "2,18", "2,18");
         same["l0_name"] = "Hafermilch";

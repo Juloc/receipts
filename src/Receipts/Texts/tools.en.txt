@@ -28,7 +28,7 @@ search_receipts.after = The "next" value of the previous page.
 read_review_queue = The person's receipts that wait for them (to check, or not readable), with the reasons in words, 30 a page.
 read_review_queue.after = The "next" value of the previous page.
 
-create_receipt = Makes a new receipt by hand, head and lines at once. It waits to be checked. Give what you know; everything is optional. The person sees it and can undo it.
+create_receipt = Makes a new receipt by hand, head and lines at once. Its answer names the receipt as "receiptId" and the change as "id" (for undo); the other writes answer the same way. It waits to be checked. Give what you know; everything is optional. The person sees it and can undo it.
 create_receipt.shop = The name of the shop.
 create_receipt.day = The day on the receipt, yyyy-MM-dd.
 create_receipt.time = The time, HH:mm.
@@ -67,8 +67,8 @@ reread_receipt = Reads a receipt again from its photo or file, for one that was 
 reread_receipt.id = The id of the receipt.
 reread_receipt.version = The version from read_receipt.
 
-undo_receipt_change = Takes back the newest change the AI made to a receipt, while nobody changed it since. Call it again to take back the one before. Undoing a create_receipt moves that receipt to the bin.
-undo_receipt_change.id = The id of the receipt.
+undo_receipt_change = Takes back one change the AI made: only the newest one of a receipt, while nobody changed the receipt since. Then the one before can be undone. Undoing a create_receipt moves that receipt to the bin.
+undo_receipt_change.id = The id of the CHANGE (not of the receipt): the "id" a write answered, or "undoId" of read_receipt.
 
 delete_receipt = Moves a receipt to the bin for 30 days, then it is gone for good with its files. Only when the person asked for it.
 delete_receipt.id = The id of the receipt.

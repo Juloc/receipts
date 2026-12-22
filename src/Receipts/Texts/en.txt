@@ -183,4 +183,5 @@ receipt.ai_line = One line was written by the AI.
 hint.ai_undone = Undone.
 err.receipt.nothing_to_undo = There is no AI change to undo.
 err.receipt.changed_since = The receipt was changed after the AI, so its change cannot be undone any more.
+err.receipt.newer_first = The AI changed the receipt again after this. Undo the newer change first.
 err.receipt.still_being_read = The receipt is still being read. You can undo this afterwards.

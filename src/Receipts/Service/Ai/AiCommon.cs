@@ -47,10 +47,10 @@ internal static class AiCommon
     /// <summary>Records one AI write: the undo state, and base's "what my AI did".</summary>
     public static async ValueTask<ReceiptChanged> RecordAsync<T>(Call<T> c, Guid id, string kind, string tool, string? snapshot, JsonNode? before, int version, DateTimeOffset now)
     {
-        await AiUndoStore.AddAsync(c.Tx, id, c.UserId, kind, tool, snapshot, version, now, c.Ct);
+        var change = await AiUndoStore.AddAsync(c.Tx, id, c.UserId, kind, tool, snapshot, version, now, c.Ct);
         var head = (await c.Tx.QueryAsync("select state, reasons from receipts where id = $1 and user_id = $2", static r => (State: r.GetString(0), Reasons: r.GetFieldValue<string[]>(1)), c.Ct, id, c.UserId))[0];
         c.Changed(before is null ? "create" : "update", "receipt", id.ToString("D"), before, await ShownAsync(c.Tx, id, c.UserId, c.Ct));
-        return new ReceiptChanged(id, version, head.State, head.Reasons);
+        return new ReceiptChanged(change, id, version, head.State, head.Reasons);
     }
 
     /// <summary>The AI's lines, checked as the lines of a save are.</summary>

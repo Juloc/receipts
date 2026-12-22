@@ -183,4 +183,5 @@ receipt.ai_line = Eine Position stammt von der KI.
 hint.ai_undone = Rückgängig gemacht.
 err.receipt.nothing_to_undo = Es gibt keine Änderung der KI, die man rückgängig machen kann.
 err.receipt.changed_since = Der Beleg wurde seit der Änderung der KI geändert, deshalb lässt sie sich nicht mehr rückgängig machen.
+err.receipt.newer_first = Die KI hat den Beleg danach noch einmal geändert. Mach zuerst die neuere Änderung rückgängig.
 err.receipt.still_being_read = Der Beleg wird noch gelesen. Danach lässt sich das rückgängig machen.
