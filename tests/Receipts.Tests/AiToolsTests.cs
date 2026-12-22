@@ -375,9 +375,8 @@ public partial class ReceiptPagesTests
         foreach (var tool in new[] { "read_receipt", "read_receipt_text", "undo_receipt_change" }) await Refused(kit, model, "not_found", tool, new { id });
         await Refused(kit, model, "not_found", "change_receipt_lines", new { id, version, lines = new[] { Line("Brot", "3.00") } });
         await Refused(kit, model, "not_found", "confirm_receipt", new { id, version });
-        foreach (var tool in new[] { "read_receipts", "search_receipts", "read_review_queue" })
-            Assert.Empty((await Ok(kit, model, tool, tool == "read_receipts" ? new { from = "2026-01-01", to = "2026-12-31", query = (string?)null } : tool == "search_receipts" ? new { from = (string?)null, to = (string?)null, query = (string?)"Vollmilch" } : (object)new { }))
-                .Value.GetProperty("receipts").EnumerateArray());
+        foreach (var (tool, arguments) in new (string, object)[] { ("read_receipts", new { from = "2026-01-01", to = "2026-12-31" }), ("search_receipts", new { query = "Vollmilch" }), ("read_review_queue", new { }) })
+            Assert.Empty((await Ok(kit, model, tool, arguments)).Value.GetProperty("receipts").EnumerateArray());
         // the same bytes can be a new receipt's original meanwhile
         var (other, _) = await ReceiptWithOriginal(kit, a, bytes);
         Assert.Equal(1, await Scalar<long>(kit, "select count(*) from receipt_sources where receipt_id = $1", other));
