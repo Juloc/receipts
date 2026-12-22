@@ -182,7 +182,7 @@ public sealed class ReceiptPage(ReadReceipt read, SaveReceipt save, AcceptDiffer
         var v = _v;
         var parts = new List<IComponent>();
         // the reasons the reading stored (the checks of "Sure") come after the ones the sums give; the sums' own words stand for a difference
-        var stored = (v.Waiting ?? []).Where(r => !v.Sums.Reasons.Contains(r) && (r != Reading.Check.SumMismatch || !v.Sums.Reasons.Contains(Reason.SumDiffers)) && Reading.Check.All.Contains(r)).ToList();
+        var stored = (v.Waiting ?? []).Where(r => !v.Sums.Reasons.Contains(r) && (r != Reading.Check.SumMismatch || !v.Sums.Reasons.Contains(Reason.SumDiffers)) && (Reading.Check.All.Contains(r) || Reading.ReadFail.All.Contains(r))).ToList();
         if (v.Sums.Reasons.Count + stored.Count > 0)
         {
             var notes = v.Sums.Reasons.Concat(stored).Select(r => (IComponent)new El(Tag.P, new T("reason." + r))).ToList();

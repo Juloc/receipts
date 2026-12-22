@@ -12,15 +12,17 @@
 - Base `sync-base.sh` now copies `Base.Ocr` (built by Belege in base, merged and tagged `v2.0.1-dev.9`).
 - Milestone 0's own probe is dropped: base built `Base.Ocr` (PdfPig + RapidOcrNet), with an idle release of its memory.
 
+- **Reading (branch `reading`, 22 Dec, not merged):** migration 002 (`read_runs`), job `receipt.read` on base's queue with base's `IOcr`, queued by "Fertig", auto-confirm of a sure digital PDF, `to_check` with reasons or `failed` with a code, one notification for the owner. Details: [plans/m2-reading.md](plans/m2-reading.md) "Change 22 Dec". Not looked at in the running app yet; no OCR engine ran in the tests (a fake `IOcr`).
+
 ## Branches
 
 - `dev`: everything above; no open branch or PR of Belege's own.
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
-- **Next step:** `receipts_list` (ARCHITECTURE 6a, the AI's read tool, off until the person turns it on), then the AI tools plan ([plans/ai-tools.md](plans/ai-tools.md)) and milestone 3. Reading in a worker waits for base's job queue. Open for the owner: a "Bestätigt" chip on the list (B4), the chip count (P11); the later page items P3, P4, P6, P8, P11, P12, P14.
+- **Next step:** `receipts_list` (ARCHITECTURE 6a, the AI's read tool, off until the person turns it on), then the AI tools plan ([plans/ai-tools.md](plans/ai-tools.md)) and milestone 3. Reading in a job is on branch `reading` (waiting for the check on GitHub and a look in the running app). Open for the owner: a "Bestätigt" chip on the list (B4), the chip count (P11); the later page items P3, P4, P6, P8, P11, P12, P14.
 
 ## Waiting for base (asked 2026-12-13)
 
-`Base.Ocr` (dev.3; idle release and `PdfPages.Count` in dev.4), a job queue and the web share target (second base chief), groups and a directory of the own group for sharing (after dev.4, decision 20). `FileSaver.SaveAsync` exists since dev.2. Then: migration 002, the worker and the rungs as [plans/m2-reading.md](plans/m2-reading.md) says. Later: the capability store (request 4) for Finanzen (milestone 6).
+`Base.Ocr` (dev.3; idle release and `PdfPages.Count` in dev.4), a job queue and the web share target (second base chief), groups and a directory of the own group for sharing (after dev.4, decision 20). `FileSaver.SaveAsync` exists since dev.2. Migration 002 and the reading job are built (branch `reading`). Later: the capability store (request 4) for Finanzen (milestone 6).
 
 ## Ready for release
 

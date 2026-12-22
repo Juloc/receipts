@@ -37,8 +37,8 @@ public sealed class CaptureUpPage(MoveSourceUp up) : Page
 }
 
 /// <summary>
-/// "Fertig": the originals are judged by their bytes (<see cref="FinishCapture"/>). Some left: the receipt's page (a refused one is named in the notice); none left: back to the capture page with the reason. Until milestone 2 brings the reading queue the
-/// receipt stays "reading" and is filled in by hand.
+/// "Fertig": the originals are judged by their bytes (<see cref="FinishCapture"/>). Some left: the receipt's page (a refused one is named in the notice); none left: back to the capture page with the reason. The receipt stays "reading" while the
+/// job "receipt.read" works on it (<see cref="FinishCapture"/> queues it).
 /// </summary>
 [Page("/capture/{id:guid}/done", "receipts.write", PostOnly = true, MaxBody = 4096)]
 public sealed class CaptureDonePage(FinishCapture finish) : Page
