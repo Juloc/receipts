@@ -68,7 +68,7 @@ internal static class AiUndoStore
             return (receipt, row.Version);
         }
         await tx.ExecAsync("""
-            update receipts r set state = h.state, kind = h.kind, shop_id = h.shop_id, shop_text = h.shop_text, shop_origin = h.shop_origin, day = h.day, time = h.time, sort_day = h.sort_day, currency = h.currency,
+            update receipts r set state = h.state, read_due = h.read_due, kind = h.kind, shop_id = h.shop_id, shop_text = h.shop_text, shop_origin = h.shop_origin, day = h.day, time = h.time, sort_day = h.sort_day, currency = h.currency,
                 total = h.total, subtotal = h.subtotal, rounding = h.rounding, paid = h.paid, receipt_no = h.receipt_no, payment = h.payment, reader = h.reader, certainty = h.certainty, reasons = h.reasons,
                 accepted_difference = h.accepted_difference, fingerprint = h.fingerprint, confirmed_at = h.confirmed_at, confirmed_by = h.confirmed_by, layout = h.layout, version = $4, updated_at = $5
             from jsonb_populate_record(null::receipts, $3::jsonb -> 'head') h where r.id = $1 and r.user_id = $2

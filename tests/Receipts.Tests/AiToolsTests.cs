@@ -436,7 +436,10 @@ public partial class ReceiptPagesTests
         await using var cleanup = kit;
         await Shops(kit);
         var c = CorpusReceipt.Load("01-markt-karte");
-        var (id, version) = await Waiting(kit, a, c);
+        var (id, _) = await Waiting(kit, a, c);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/capture/{id}/done", [])).StatusCode);          // "Fertig": the reading is due
+        var version = await Version(kit, id);
+        await Exec(kit, "delete from jobs where kind = 'receipt.read' and key = $1", id.ToString("D"));                 // the job ran (and did nothing) while the receipt was binned
         await Delete(kit, a, id);
 
         await Handler(kit, new FakeOcr(_ => Read(c))).RunAsync(Job(id, version), default);
@@ -450,6 +453,19 @@ public partial class ReceiptPagesTests
         await Handler(kit, new FakeOcr(_ => Read(c), () => Delete(kit, a, id).GetAwaiter().GetResult())).RunAsync(Job(id, version), default);
         Assert.Equal(0, await Scalar<long>(kit, "select (select count(*) from receipt_lines where receipt_id = $1) + (select count(*) from read_runs where receipt_id = $1)", id));
         Assert.Equal(0, await Notices(kit, a.Id));
+    }
+
+    [Fact]
+    public async Task An_unfinished_capture_comes_back_as_one_and_no_reading_is_queued()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var (id, _) = await ReceiptWithOriginal(kit, a, [.. JpegBytes, 3]);
+        await Delete(kit, a, id);
+        await Ok(kit, await ModelOf(kit, a), "restore_receipt", new { id });
+        Assert.Equal("reading", await StateOf(kit, id));
+        Assert.Equal(0, await Scalar<long>(kit, "select count(*) from jobs where kind = 'receipt.read' and key = $1", id.ToString("D")));
+        Assert.Equal(HttpStatusCode.OK, await Status(kit, a, $"/capture/{id}"));
     }
 
     [Fact]

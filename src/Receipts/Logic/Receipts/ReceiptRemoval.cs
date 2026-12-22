@@ -27,11 +27,11 @@ internal static class ReceiptRemoval
         return true;
     }
 
-    /// <summary>Takes a receipt of the person out of the bin, within <see cref="Bin.Keep"/>, with the files that went in with it. A receipt that was waiting to be read is queued again. False: no such receipt of theirs in the bin.</summary>
+    /// <summary>Takes a receipt of the person out of the bin, within <see cref="Bin.Keep"/>, with the files that went in with it. A receipt whose reading was still due is queued again; an unfinished capture stays unfinished. False: no such receipt of theirs in the bin.</summary>
     public static async ValueTask<bool> FromBinAsync(SqlTx tx, Jobs jobs, Guid receipt, Guid owner, DateTimeOffset now, CancellationToken ct)
     {
-        var found = await tx.QueryAsync("select state, version from receipts where id = $1 and user_id = $2 and deleted_at is not null and deleted_at > $3 for update",
-            static r => (State: r.GetString(0), Version: r.GetInt32(1)), ct, receipt, owner, now - Bin.Keep);
+        var found = await tx.QueryAsync("select state, version, read_due from receipts where id = $1 and user_id = $2 and deleted_at is not null and deleted_at > $3 for update",
+            static r => (State: r.GetString(0), Version: r.GetInt32(1), ReadDue: r.GetBoolean(2)), ct, receipt, owner, now - Bin.Keep);
         if (found.Count != 1) return false;
         var files = await tx.QueryAsync("""
             select f.id from files f join receipts r on r.id = $1 and r.user_id = $2 and f.deleted_at = r.deleted_at
@@ -46,7 +46,7 @@ internal static class ReceiptRemoval
         await Bin.RestoreAsync(tx, "receipts", receipt, owner, now, ct);
         await ReprofileAsync(tx, receipt, owner, now, ct);
         // the reading job did nothing while the receipt was in the bin
-        if (found[0].State == ReceiptStates.Reading && (await tx.QueryAsync("select 1 from receipt_sources where receipt_id = $1 and user_id = $2 limit 1", static r => r.GetInt32(0), ct, receipt, owner)).Count > 0)
+        if (found[0].State == ReceiptStates.Reading && found[0].ReadDue)
             await jobs.QueueAsync(tx, ReadReceiptHandler.JobKind, receipt.ToString("D"), new ReadPayload(found[0].Version), ct: ct);
         return true;
     }

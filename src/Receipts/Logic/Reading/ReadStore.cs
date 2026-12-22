@@ -55,7 +55,7 @@ internal static class ReadStore
     public static async ValueTask<bool> WriteReadAsync(SqlTx tx, Guid receipt, Guid owner, int version, string rung, ParsedReceipt p, IReadOnlyList<string> reasons, DateTimeOffset now, CancellationToken ct)
     {
         var moved = await tx.QueryAsync("""
-            update receipts set state = 'to_check', version = version + 1, shop_id = $4, shop_text = case when $4::uuid is null then $5 else null end,
+            update receipts set state = 'to_check', read_due = false, version = version + 1, shop_id = $4, shop_text = case when $4::uuid is null then $5 else null end,
                 shop_origin = case when $4::uuid is null and $5::text is null then null else 'parser' end, layout = $17::jsonb,
                 day = $6, time = $7, total = $8, subtotal = $9, rounding = $10, paid = $11, receipt_no = $12, reader = $13, certainty = $14, reasons = $15,
                 sort_day = coalesce($6::date, sort_day), updated_at = $16
@@ -83,7 +83,7 @@ internal static class ReadStore
     /// <summary>The receipt is "failed" with the code, only while it is "reading" with the version of the job. False when it moved on.</summary>
     public static async ValueTask<bool> WriteFailedAsync(SqlTx tx, Guid receipt, Guid owner, int version, string code, DateTimeOffset now, CancellationToken ct) =>
         (await tx.QueryAsync("""
-            update receipts set state = 'failed', version = version + 1, reasons = array[$4]::text[], updated_at = $5
+            update receipts set state = 'failed', read_due = false, version = version + 1, reasons = array[$4]::text[], updated_at = $5
             where id = $1 and user_id = $2 and deleted_at is null and state = 'reading' and version = $3 returning version
             """, static r => r.GetInt32(0), ct, receipt, owner, version, code, now)).Count == 1;
 

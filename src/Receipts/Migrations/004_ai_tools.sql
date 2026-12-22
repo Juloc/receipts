@@ -8,6 +8,9 @@ create or replace function visible_receipts(p uuid) returns setof receipts langu
   where r.deleted_at is null and (r.user_id = p or exists (select 1 from receipt_shares s where s.receipt_id = r.id and s.person_id = p))
 $$;
 
+-- a reading was asked for ("Fertig", or a reread) and has not written yet: a restore queues it again only then; an unfinished capture stays one
+alter table receipts add column read_due boolean not null default false;
+
 -- the same bytes may be a source again while the first receipt is in the bin
 alter table receipt_sources add column binned boolean not null default false;
 drop index receipt_sources_dup;

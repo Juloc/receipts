@@ -26,7 +26,7 @@ public sealed class RereadReceipt(TimeProvider clock, Jobs jobs) : Service<Recei
         var now = clock.GetUtcNow();
         var version = own.Value.Version + 1;
         await c.Tx.ExecAsync("""
-            update receipts set state = 'reading', version = $3, updated_at = $4, reasons = '{}', accepted_difference = null, fingerprint = null, confirmed_at = null, confirmed_by = null
+            update receipts set state = 'reading', read_due = true, version = $3, updated_at = $4, reasons = '{}', accepted_difference = null, fingerprint = null, confirmed_at = null, confirmed_by = null
             where id = $1 and user_id = $2
             """, c.Ct, c.In.Id, c.UserId, version, now);
         await jobs.QueueAsync(c.Tx, ReadReceiptHandler.JobKind, c.In.Id.ToString("D"), new ReadPayload(version), ct: c.Ct);

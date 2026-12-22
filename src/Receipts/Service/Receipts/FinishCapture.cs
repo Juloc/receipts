@@ -43,7 +43,11 @@ public sealed class FinishCapture(FileDisk disk, TimeProvider clock, Jobs jobs) 
             """, static r => r.GetGuid(0), c.Ct, c.In, c.UserId);
         foreach (var stray in strays) await FileStore.DeleteAsync(c.Tx, c.UserId, stray, now, c.Ct);
         // the reading, in this very write: a job of base's queue, once per receipt (a second "Fertig" while it waits or runs adds nothing); the version it reads is the one it may write to (ARCHITECTURE section 3)
-        if (kept > 0) await jobs.QueueAsync(c.Tx, ReadReceiptHandler.JobKind, c.In.ToString("D"), new ReadPayload(owned[0]), ct: c.Ct);
+        if (kept > 0)
+        {
+            await c.Tx.ExecAsync("update receipts set read_due = true where id = $1 and user_id = $2", c.Ct, c.In, c.UserId);
+            await jobs.QueueAsync(c.Tx, ReadReceiptHandler.JobKind, c.In.ToString("D"), new ReadPayload(owned[0]), ct: c.Ct);
+        }
         return new FinishResult(kept, refused);
     }
 }
