@@ -29,7 +29,10 @@ public sealed record ReceiptView(
     Guid Id, int Version, string State, string Kind, string Shop, DateOnly? Day, TimeOnly? Time, string Currency, decimal? Total, string Payment, string Source,
     decimal? AcceptedDifference, bool DifferenceAccepted, bool CanWrite, bool Shared, DateTimeOffset CreatedAt,
     IReadOnlyList<ReceiptLineRow> Lines, SumsResult Sums, IReadOnlyList<SourceRow> Sources,
-    IReadOnlyList<string>? Waiting = null, Guid? DuplicateOf = null);
+    IReadOnlyList<string>? Waiting = null, Guid? DuplicateOf = null, string? ConfirmedBy = null, AiOpenChange? AiChange = null);
+
+/// <summary>The AI's change of a receipt that can still be undone (its owner is shown it), and when it was made.</summary>
+public sealed record AiOpenChange(Guid Id, string Kind, DateTimeOffset At);
 
 /// <summary>One line of the form as it was typed: the texts are read by the service (R1). <paramref name="Index"/> is the number the form gave the line; it names the wrong field.</summary>
 public sealed record LineInput(int Index, string Kind, string Name, string Quantity, string UnitPrice, string Amount);

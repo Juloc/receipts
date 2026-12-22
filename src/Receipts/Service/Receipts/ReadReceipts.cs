@@ -9,7 +9,7 @@ namespace Receipts.Receipts;
 /// One bounded page of the receipts a person may see (their own and those shared with them, through <c>visible_receipts</c>), newest day first, by cursor (LIST-01): one month, an optional state, an optional search in the
 /// shop and the line names. The day sums for the days on the page come in the same statement as a column of each row, so the list is one trip. Never a count of all receipts.
 /// </summary>
-[NoTool("the AI reads receipts only through receipts_list (ARCHITECTURE 6a): own confirmed receipts, off until the person turns it on")]
+[NoTool("the AI lists receipts through read_receipts and search_receipts, its own only")]
 public sealed class ReadReceipts(TimeProvider clock, Zones zones) : Service<ReceiptsQuery, ReceiptList>
 {
     public override ServiceInfo Info => new(Op.Read, "receipts.read");

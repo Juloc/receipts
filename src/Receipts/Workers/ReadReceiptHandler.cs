@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -18,7 +19,7 @@ namespace Receipts.Reading;
 public sealed record ReadPayload(int Version);
 
 /// <summary>
-/// The job "receipt.read" on base's durable queue (decision 739; key = the receipt id, payload = <see cref="ReadPayload"/>): every original of the receipt is read in order with base's <see cref="IOcr"/> (60 s cancel per file), the lines are parsed
+/// The job "receipt.read" on base's durable queue (decision 739; key = the receipt id and the version, payload = <see cref="ReadPayload"/>): every original of the receipt is read in order with base's <see cref="IOcr"/> (60 s cancel per file), the lines are parsed
 /// (<see cref="ReceiptParser"/>) and checked (<see cref="SureChecks"/>). The head and the lines are written only while the receipt is still "reading" with the version the job was queued for; if it moved on, only the row of <c>read_runs</c> is kept.
 /// A sure receipt is confirmed by <see cref="ReceiptStore.ConfirmAsync"/>, the routine of a manual confirm; any other waits as "to_check" with its reasons. Three tries (base's back-off); a code no retry can mend ends at once; after the last try the receipt is
 /// "failed" with the code. A receipt that lands in "to_check" or "failed" is told to its owner once (base's <see cref="Notifier"/>), a confirmed one is not. Nothing of a receipt's content goes to a log (R21): only ids, the rung and codes.
@@ -30,6 +31,15 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
 
     public string Kind => JobKind;
 
+    /// <summary>
+    /// Queues the reading of a receipt as it stands with <paramref name="version"/>, in the write that makes it wait. The version is part of the key: base keeps one waiting or running job per key and drops a second one, so with the id alone
+    /// a new reading would be lost while the job of an older version still waited, and the receipt would stay "reading" for ever.
+    /// </summary>
+    internal static ValueTask<bool> QueueAsync(Jobs jobs, SqlTx tx, Guid receipt, int version, CancellationToken ct) =>
+        jobs.QueueAsync(tx, JobKind, KeyOf(receipt, version), new ReadPayload(version), ct: ct);
+
+    internal static string KeyOf(Guid receipt, int version) => receipt.ToString("D") + "." + version.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>One run reads every original of a receipt (at most ten pages each), a minute for each at most.</summary>
     public TimeSpan Lease => TimeSpan.FromMinutes(15);
 
@@ -40,7 +50,7 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
 
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
-        if (!Guid.TryParse(job.Key, out var receipt) || job.PayloadAs<ReadPayload>() is not { } payload) return;
+        if (!Guid.TryParse(job.Key.Split('.')[0], out var receipt) || job.PayloadAs<ReadPayload>() is not { } payload) return;
         ReadTarget? target;
         await using (var look = await SqlTx.BeginAsync(data.Write, ct)) target = await ReadStore.LoadAsync(look, receipt, ct);
         if (target is null || target.State != ReceiptStates.Reading || target.Version != payload.Version)
@@ -100,7 +110,11 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
             var checks = SureChecks.Reasons(parsed, context);
             var now = clock.GetUtcNow();
             reasons = checks;
-            if (!await ReadStore.WriteReadAsync(tx, receipt, target.Owner, version, rung, parsed, checks, now, ct)) outcome = "stale";
+            if (!await ReadStore.WriteReadAsync(tx, receipt, target.Owner, version, rung, parsed, checks, now, ct))
+            {
+                if (await ReadStore.BinnedAsync(tx, receipt, target.Owner, ct)) return;
+                outcome = "stale";
+            }
             else
             {
                 var row = await ReceiptStore.LockAsync(tx, receipt, target.Owner, ct) ?? throw new InvalidOperationException("The receipt is gone.");
@@ -117,6 +131,7 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
                     outcome = ReceiptStates.ToCheck;
                 }
             }
+            if (outcome != "stale") await AiUndoStore.ReadingWroteAsync(tx, receipt, target.Owner, version, ct);
             var result = JsonSerializer.Serialize(new { outcome, reasons });
             await ReadStore.WriteRunAsync(tx, receipt, target.Owner, rung, engine, parsed.MinPriceConfidence, (int)watch.ElapsedMilliseconds, ReadMap.LinesJson(lines), result, now, ct);
             await tx.CommitAsync(ct);
@@ -133,6 +148,8 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
         {
             var now = clock.GetUtcNow();
             written = await ReadStore.WriteFailedAsync(tx, receipt, target.Owner, version, code, now, ct);
+            if (!written && await ReadStore.BinnedAsync(tx, receipt, target.Owner, ct)) return;
+            if (written) await AiUndoStore.ReadingWroteAsync(tx, receipt, target.Owner, version, ct);
             await ReadStore.WriteRunAsync(tx, receipt, target.Owner, "none", "none", null, 0, null, JsonSerializer.Serialize(new { outcome = written ? ReceiptStates.Failed : "stale", code }), now, ct);
             await tx.CommitAsync(ct);
         }

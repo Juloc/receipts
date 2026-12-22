@@ -12,7 +12,7 @@ public sealed class RemoveSource(TimeProvider clock) : Service<SourceAt, None>
 
     protected override async ValueTask<Result<None>> Run(Call<SourceAt> c)
     {
-        var owned = await c.Tx.QueryAsync("select id from receipts where id = $1 and user_id = $2 and state = 'reading' for update", static r => r.GetGuid(0), c.Ct, c.In.Receipt, c.UserId);
+        var owned = await c.Tx.QueryAsync("select id from receipts where id = $1 and user_id = $2 and state = 'reading' and deleted_at is null for update", static r => r.GetGuid(0), c.Ct, c.In.Receipt, c.UserId);
         if (owned.Count != 1) return Error.NotFound();
         var found = await c.Tx.QueryAsync("select position, file_id from receipt_sources where id = $1 and receipt_id = $2 and user_id = $3", static r => (Position: (int)r.GetInt16(0), File: r.GetGuid(1)), c.Ct, c.In.Source, c.In.Receipt, c.UserId);
         if (found.Count != 1) return Error.NotFound();
@@ -33,7 +33,7 @@ public sealed class MoveSourceUp : Service<SourceAt, None>
 
     protected override async ValueTask<Result<None>> Run(Call<SourceAt> c)
     {
-        var owned = await c.Tx.QueryAsync("select id from receipts where id = $1 and user_id = $2 and state = 'reading' for update", static r => r.GetGuid(0), c.Ct, c.In.Receipt, c.UserId);
+        var owned = await c.Tx.QueryAsync("select id from receipts where id = $1 and user_id = $2 and state = 'reading' and deleted_at is null for update", static r => r.GetGuid(0), c.Ct, c.In.Receipt, c.UserId);
         if (owned.Count != 1) return Error.NotFound();
         var found = await c.Tx.QueryAsync("select position from receipt_sources where id = $1 and receipt_id = $2 and user_id = $3", static r => (int)r.GetInt16(0), c.Ct, c.In.Source, c.In.Receipt, c.UserId);
         if (found.Count != 1) return Error.NotFound();

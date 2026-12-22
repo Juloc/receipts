@@ -8,7 +8,7 @@ namespace Receipts.Receipts;
 
 /// <summary>
 /// Told by base's file part after a file is stored (FILE-06's seam, <see cref="IFileObserver"/>): a file whose owner key is <c>receipt:&lt;id&gt;</c>, of a receipt that belongs to the file's person and is still being read, becomes the next
-/// source of that receipt (position after the last, <c>page</c> null, the hash of the stored file). Anything else is not ours and nothing happens. A file that is already a source (the same bytes, the unique index of the person's hashes) gets no row:
+/// source of that receipt (position after the last, <c>page</c> null, the hash of the stored file). Anything else is not ours and nothing happens. A file that is already a source (the same bytes on a live receipt of the person) gets no row:
 /// the capture page shows it as "the same file". The seam runs after the commit and must not throw, so a fault is logged by its code only (R21: no name, no path).
 /// </summary>
 public sealed class ReceiptFiles(NpgsqlDataSource db, ILogger<ReceiptFiles> log) : IFileObserver
@@ -26,14 +26,23 @@ public sealed class ReceiptFiles(NpgsqlDataSource db, ILogger<ReceiptFiles> log)
             // the observer is a seam of the base that carries no transaction: the one statement set below takes the receipt's lock itself
             await using var connection = await db.OpenConnectionAsync(ct);
             await using var tx = await connection.BeginTransactionAsync(ct);
-            await using (var lockCmd = new NpgsqlCommand("select 1 from receipts where id = $1 and user_id = $2 and state = 'reading' for update", connection, tx))
+            await using (var lockCmd = new NpgsqlCommand("select 1 from receipts where id = $1 and user_id = $2 and state = 'reading' and deleted_at is null for update", connection, tx))
             {
                 Add(lockCmd, receipt, file.UserId);
                 if (await lockCmd.ExecuteScalarAsync(ct) is null) return;
             }
+            // two uploads of the same bytes at once, into two receipts, run one after the other
+            await using (var one = new NpgsqlCommand("select pg_advisory_xact_lock(hashtextextended($1::text || encode($2, 'hex'), 0))", connection, tx))
+            {
+                Add(one, file.UserId, file.Sha256);
+                await one.ExecuteNonQueryAsync(ct);
+            }
+            // the same bytes are one source among the person's LIVE receipts; a receipt in the bin does not count
             await using var insert = new NpgsqlCommand("""
                 insert into receipt_sources (id, receipt_id, user_id, position, file_id, page, sha256)
-                values ($1, $2, $3, coalesce((select max(position) + 1 from receipt_sources where receipt_id = $2), 0), $4, null, $5)
+                select $1, $2, $3, coalesce((select max(position) + 1 from receipt_sources where receipt_id = $2), 0), $4, null, $5
+                where not exists (select 1 from receipt_sources s join receipts r on r.id = s.receipt_id and r.user_id = s.user_id
+                                  where s.user_id = $3 and s.sha256 = $5 and s.page is null and r.deleted_at is null)
                 on conflict do nothing
                 """, connection, tx);
             Add(insert, Ids.New(), receipt, file.UserId, file.Id, file.Sha256);

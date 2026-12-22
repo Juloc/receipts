@@ -20,7 +20,7 @@ public sealed class FinishCapture(FileDisk disk, TimeProvider clock, Jobs jobs) 
 
     protected override async ValueTask<Result<FinishResult>> Run(Call<Guid> c)
     {
-        var owned = await c.Tx.QueryAsync("select version from receipts where id = $1 and user_id = $2 and state = 'reading' for update", static r => r.GetInt32(0), c.Ct, c.In, c.UserId);
+        var owned = await c.Tx.QueryAsync("select version from receipts where id = $1 and user_id = $2 and state = 'reading' and deleted_at is null for update", static r => r.GetInt32(0), c.Ct, c.In, c.UserId);
         if (owned.Count != 1) return Error.NotFound();
         var sources = await c.Tx.QueryAsync("select id, file_id from receipt_sources where receipt_id = $1 and user_id = $2 order by position", static r => (Id: r.GetGuid(0), File: r.GetGuid(1)), c.Ct, c.In, c.UserId);
         var now = clock.GetUtcNow();
@@ -43,7 +43,11 @@ public sealed class FinishCapture(FileDisk disk, TimeProvider clock, Jobs jobs) 
             """, static r => r.GetGuid(0), c.Ct, c.In, c.UserId);
         foreach (var stray in strays) await FileStore.DeleteAsync(c.Tx, c.UserId, stray, now, c.Ct);
         // the reading, in this very write: a job of base's queue, once per receipt (a second "Fertig" while it waits or runs adds nothing); the version it reads is the one it may write to (ARCHITECTURE section 3)
-        if (kept > 0) await jobs.QueueAsync(c.Tx, ReadReceiptHandler.JobKind, c.In.ToString("D"), new ReadPayload(owned[0]), ct: c.Ct);
+        if (kept > 0)
+        {
+            await c.Tx.ExecAsync("update receipts set read_due = true where id = $1 and user_id = $2", c.Ct, c.In, c.UserId);
+            await ReadReceiptHandler.QueueAsync(jobs, c.Tx, c.In, owned[0], c.Ct);
+        }
         return new FinishResult(kept, refused);
     }
 }

@@ -28,6 +28,8 @@ public static class ReceiptsHost
         AccentHue = 299,       // equal to --accent-hue in Assets/app.css (COLOR-01)
         // the file part (decision 407): the photos and files of a receipt come in slice 1b; the bytes and the delete path (R9) are the base's
         Files = new FilesOptions(),
+        // the person switches it on under Settings, AI tools ("The AI may use my tools"); until then every tool is refused (ARCHITECTURE 6a)
+        AiToolsOffByDefault = true,
         // the reading of a receipt is a job of base's durable queue (decision 739): kind receipt.read, queued in the write that finishes a capture
         UsesJobs = true,
         // the menu: the receipts, and the settings at the foot (and in the person menu)
@@ -61,6 +63,9 @@ public static class ReceiptsHost
         // the reading: base's OCR (OCR-01) and the handler of the job kind receipt.read (ARCHITECTURE section 3)
         builder.Services.AddBaseOcr();
         builder.Services.AddSingleton<Base.Web.IJobHandler, global::Receipts.Reading.ReadReceiptHandler>();
+        // the bin of receipts is emptied by the app itself: files and signs go with a receipt (decision 28)
+        builder.Services.AddSingleton<global::Receipts.Workers.PurgeReceiptsWorker>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<global::Receipts.Workers.PurgeReceiptsWorker>());
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

@@ -3,7 +3,10 @@ using Receipts.Reading;
 namespace Receipts.Learnings;
 
 /// <summary>What the page "Gelernt" asks for: everything, or what belongs to one shop.</summary>
-public sealed record LearnedQuery(Guid? ShopId = null);
+public sealed record LearnedQuery(Guid? ShopId = null, int Offset = 0, int Limit = LearnedQuery.MaxLimit)
+{
+    public const int MaxLimit = 30;
+}
 
 public sealed record LearnedSignRow(Guid Id, Guid ShopId, string ShopName, string Kind, string ValueNorm);
 
@@ -15,7 +18,7 @@ public sealed record TokenFixRow(Guid ShopId, string ShopName, string Wrong, str
 public sealed record ProfileRow(Guid ShopId, string ShopName, bool Shared, int FromReceipts, DateTimeOffset UpdatedAt, ShopProfile Profile);
 
 /// <summary>The person's own signs and fixes, and the profiles of the chains and of their own shops (read-only).</summary>
-public sealed record LearnedView(IReadOnlyList<LearnedSignRow> Signs, IReadOnlyList<LineFixRow> LineFixes, IReadOnlyList<TokenFixRow> TokenFixes, IReadOnlyList<ProfileRow> Profiles);
+public sealed record LearnedView(IReadOnlyList<LearnedSignRow> Signs, IReadOnlyList<LineFixRow> LineFixes, IReadOnlyList<TokenFixRow> TokenFixes, IReadOnlyList<ProfileRow> Profiles, bool More = false);
 
 public sealed record LineFixKey(Guid ShopId, string RawNorm);
 
