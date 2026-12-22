@@ -50,11 +50,10 @@
 /files?view=grid
 /files?sort=name
 /files?view=grid&sort=size
-# the receipts (slice 1a): making one, the editor in both tabs, and the question before deleting
+# the receipts (slice 1a): making one and the editor in both tabs
 /r/new
 /r/{{select id from receipts order by id limit 1}}
 /r/{{select id from receipts order by id limit 1}}?tab=bon
-/r/{{select id from receipts order by id limit 1}}/delete
 /?s=to_check
 # photos and files (slice 1b): the capture page of a receipt being read (with its two originals; both modes) and the receipt with them
 /capture/00000000-0000-7000-8000-000000000104
@@ -65,3 +64,11 @@
 /r/00000000-0000-7000-8000-000000000105
 # the receipt another person shared with the first one (read-only)
 /r/00000000-0000-7000-8000-000000000199
+# the list with its filters and search (a filter without a hit), the receipt with a photo and a PDF (both tabs and the full view), a capture with two photos, the bin and the question before emptying it
+/?q=nothing-there
+/r/00000000-0000-7000-8000-000000000201
+/r/00000000-0000-7000-8000-000000000201?tab=bon
+/r/00000000-0000-7000-8000-000000000201/original
+/capture/00000000-0000-7000-8000-000000000202
+/bin
+/bin/empty
