@@ -54,7 +54,7 @@ public partial class ReceiptPagesTests
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/capture/{id}/done", [])).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/capture/{id}/remove", new() { ["s"] = source.ToString() })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/capture/{id}/up", new() { ["s"] = source.ToString() })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}/delete", [])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Step(kit, b, id, "delete")).StatusCode);
         Assert.Equal(1, await Count(kit, "select count(*) from receipt_sources where receipt_id = $1", id));        // nothing of A's moved
     }
 
@@ -74,15 +74,14 @@ public partial class ReceiptPagesTests
         var version = await VersionOf(kit, a, id);                                     // B's read-only page has no form and no version
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}", Form(version, "9,99", "9,99"))).StatusCode);       // cannot change
         Assert.Equal(HttpStatusCode.NotFound, await Status(kit, b, $"/capture/{id}"));
-        Assert.Equal(HttpStatusCode.NotFound, await Status(kit, b, $"/r/{id}/delete"));
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}/delete", [])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Step(kit, b, id, "delete")).StatusCode);
         Assert.Equal(1, await Count(kit, "select count(*) from receipts where id = $1", id));
 
         // with "darf ändern" B edits (a form), and still cannot delete
         await Exec(kit, "update receipt_shares set can_write = true where receipt_id = $1", id);
         Assert.Contains("name=\"shop\"", await (await kit.Client.SendAsync(kit.Get($"/r/{id}", b.Cookie))).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, b, $"/r/{id}", Form(await VersionOf(kit, b, id), "2,00", "2,00"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}/delete", [])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Step(kit, b, id, "delete")).StatusCode);
 
         // taken back: 404 again, for the page and for the file
         await Exec(kit, "delete from receipt_shares where receipt_id = $1", id);
@@ -96,8 +95,8 @@ public partial class ReceiptPagesTests
         var (kit, a, _) = await StartAsync();
         await using var cleanup = kit;
         var (id, file) = await ReceiptWithOriginal(kit, a, JpegBytes);
-        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/r/{id}/delete", [])).StatusCode);
-        Assert.Equal(0, await Count(kit, "select count(*) from receipts where id = $1", id));
+        Assert.Equal(HttpStatusCode.SeeOther, (await Step(kit, a, id, "delete")).StatusCode);
+        Assert.Equal(1, await Count(kit, "select count(*) from receipts where id = $1 and deleted_at is not null", id));
         Assert.Equal(1, await Count(kit, "select count(*) from files where id = $1 and deleted_at is not null", file));
         Assert.Equal(HttpStatusCode.NotFound, await Status(kit, a, $"/files/{file}"));
     }

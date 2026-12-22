@@ -187,7 +187,7 @@ public partial class ReceiptPagesTests
     }
 
     [Fact]
-    public async Task A_save_keeps_the_printed_line_and_deleting_the_receipt_forgets_its_signs()
+    public async Task A_save_keeps_the_printed_line_and_emptying_the_bin_forgets_the_signs_of_a_deleted_receipt()
     {
         var (kit, a, _) = await StartAsync();
         await using var cleanup = kit;
@@ -207,7 +207,8 @@ public partial class ReceiptPagesTests
         Assert.Equal("Tomaten", await Scalar<string>(kit, "select name from line_fixes where user_id = $1 and raw_norm = 'tomatfn'", a.Id));
         Assert.Equal(2, await Scalar<long>(kit, "select count(*) from shop_signs where source_receipt = $1", id));
 
-        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/r/{id}/delete", [])).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Step(kit, a, id, "delete")).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, "/bin/empty", [])).StatusCode);
         Assert.Equal(0, await Scalar<long>(kit, "select count(*) from shop_signs where user_id = $1", a.Id));
         Assert.Equal(1, await Scalar<long>(kit, "select count(*) from line_fixes where user_id = $1", a.Id));
     }

@@ -46,7 +46,7 @@ public partial class ReceiptPagesTests
     {
         var s = kit.App.Services;
         return new ReadReceiptHandler(s.GetRequiredService<DataSources>(), s.GetRequiredService<FileDisk>(), ocr, s.GetRequiredService<Notifier>(), s.GetRequiredService<QuietHoursReader>(),
-            s.GetRequiredService<TextCatalog>(), TimeProvider.System, log ?? new Logs());
+            s.GetRequiredService<TextCatalog>(), TimeProvider.System, s.GetRequiredService<LiveHub>(), log ?? new Logs());
     }
 
     private static JobContext Job(Guid receipt, int version, int tries = 1) =>

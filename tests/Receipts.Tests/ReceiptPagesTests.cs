@@ -201,16 +201,15 @@ public partial class ReceiptPagesTests
         Assert.Contains("Frischmarkt", await (await kit.Client.SendAsync(kit.Get("/?kind=month&day=2026-12-01", a.Cookie))).Content.ReadAsStringAsync());
         Assert.DoesNotContain("Frischmarkt", await (await kit.Client.SendAsync(kit.Get("/?kind=month&day=2026-12-01", b.Cookie))).Content.ReadAsStringAsync());
 
-        // the page, the question before deleting, and every post: not found for B, and nothing changed
+        // the page and every post: not found for B, and nothing changed
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get("/r/" + id, b.Cookie))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/r/{id}/delete", b.Cookie))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, Form(version, "99,00", "99,00"))).StatusCode);                                       // save
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, new() { ["version"] = version.ToString(), ["act"] = "confirm" })).StatusCode);       // confirm
         Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, "/r/" + id, new() { ["version"] = version.ToString(), ["act"] = "accept" })).StatusCode);        // accept
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, b, $"/r/{id}/delete", [])).StatusCode);                                                             // delete
+        Assert.Equal(HttpStatusCode.NotFound, (await Step(kit, b, id, "delete")).StatusCode);                                                                             // delete
 
         Assert.Equal(version, await VersionOf(kit, a, id));
-        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/r/{id}/delete", [])).StatusCode);                                                             // the owner can
-        Assert.Null(await StateOf(kit, id));
+        Assert.Equal(HttpStatusCode.SeeOther, (await Step(kit, a, id, "delete")).StatusCode);                                                                      // the owner can
+        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from receipts where id = $1 and deleted_at is not null", id));
     }
 }

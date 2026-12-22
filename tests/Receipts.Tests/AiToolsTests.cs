@@ -117,7 +117,7 @@ public partial class ReceiptPagesTests
 
     /// <summary>The receipt and its lines, every column but the version and the time of the write.</summary>
     private static Task<string> Whole(AppKit kit, Guid id) => Scalar<string>(kit, """
-        select jsonb_build_object('head', to_jsonb(r) - 'version' - 'updated_at',
+        select jsonb_build_object('head', to_jsonb(r) - 'version' - 'updated_at' - 'updated_by' - 'updated_user',
                  'lines', (select jsonb_agg(to_jsonb(l) order by l.position) from receipt_lines l where l.receipt_id = r.id))::text
         from receipts r where r.id = $1
         """, id);
@@ -478,13 +478,12 @@ public partial class ReceiptPagesTests
         foreach (var who in new[] { a, b })
         {
             Assert.Equal(HttpStatusCode.NotFound, await Status(kit, who, $"/r/{id}"));
-            Assert.Equal(HttpStatusCode.NotFound, await Status(kit, who, $"/r/{id}/delete"));
             Assert.Equal(HttpStatusCode.NotFound, await Status(kit, who, $"/files/{file}"));
             Assert.Equal(HttpStatusCode.NotFound, await Status(kit, who, $"/capture/{id}"));
             Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, who, "/r/" + id, Form(version, "9,99", "9,99"))).StatusCode);
             Assert.DoesNotContain("Frischmarkt", await (await kit.Client.SendAsync(kit.Get("/?kind=month&day=2026-12-01", who.Cookie))).Content.ReadAsStringAsync());
         }
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, a, $"/r/{id}/delete", [])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(kit, a, "/r/" + id, new() { ["act"] = "delete" })).StatusCode);
         foreach (var tool in new[] { "read_receipt", "read_receipt_text" }) await Refused(kit, model, "not_found", tool, new { id });
         await Refused(kit, model, "not_found", "change_receipt_lines", new { id, version, lines = new[] { Line("Brot", "3.00") } });
         await Refused(kit, model, "not_found", "confirm_receipt", new { id, version });
@@ -511,7 +510,7 @@ public partial class ReceiptPagesTests
         await Shops(kit);
         var c = CorpusReceipt.Load("01-markt-karte");
         var (id, _) = await Waiting(kit, a, c);
-        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/capture/{id}/done", [])).StatusCode);          // "Fertig": the reading is due
+        Assert.Equal(HttpStatusCode.SeeOther, (await Post(kit, a, $"/capture/{id}/done", [])).StatusCode);          // "Lesen": the reading is due
         var version = await Version(kit, id);
         await Exec(kit, "delete from jobs where kind = 'receipt.read' and key like $1 || '.%'", id.ToString("D"));                 // the job ran (and did nothing) while the receipt was binned
         await Delete(kit, a, id);
