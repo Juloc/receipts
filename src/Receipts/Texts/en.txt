@@ -1,7 +1,6 @@
 # The texts of Belege (the receipts app). Same keys as de.txt (I18N-01).
 nav.receipts = Receipts
 hint.saved = Saved.
-hint.deleted = Receipt deleted.
 hint.confirmed = Receipt confirmed.
 hint.difference_accepted = Difference accepted.
 
@@ -36,9 +35,6 @@ state.failed = Failed
 
 # the receipt (Beleg A)
 receipt.untitled = Receipt without a shop
-receipt.delete_title = Delete “{title}”?
-receipt.delete_title_plain = Delete this receipt?
-receipt.delete_text = The receipt is deleted for good, with all its lines.
 receipt.view = View
 receipt.tab_bon = Receipt
 receipt.tab_pos = Lines
@@ -69,11 +65,8 @@ receipt.line_discount = Discount
 receipt.line_deposit = Deposit
 receipt.line_deposit_return = Deposit returned
 receipt.line_qty = Quantity
-receipt.line_qty_hint = For example 1 or 1.2
 receipt.line_unit = Unit price
 receipt.line_amount = Amount
-receipt.line_remove = Remove this line
-receipt.add_line = Add line
 receipt.sums = Sums
 receipt.sum_total = Receipt
 receipt.sum_lines = Lines
@@ -105,7 +98,7 @@ aitool.read_receipt.title = Read one receipt
 # Photo and file (the list and the page /capture)
 receipts.photo = Photo
 receipts.file = File
-hint.captured = Done. The receipt waits to be read.
+hint.captured = The receipt is being read.
 receipts.heic = Please take it as JPEG. This picture format (HEIC) cannot be read for receipts.
 receipts.too_large = The picture is too large (more than 40 megapixels). Please take it smaller.
 receipts.too_many_pages = The PDF has more than 10 pages.
@@ -119,11 +112,10 @@ capture.drop_photo = Take or choose a photo
 capture.drop_file = Drop a file here
 capture.formats = Put the whole receipt in the picture. JPEG, PNG or WebP.
 capture.send = Add
-capture.taken = Taken
+capture.taken = This receipt
 capture.photo_n = Photo {n} of {m}
 capture.up = to the front
 capture.remove = delete
-capture.done = Done
 capture.same_file = "{name}" was on a receipt already and was not added again.
 capture.same_file_open = Open the receipt
 receipt.add_original = Add a photo or file
@@ -185,3 +177,40 @@ err.receipt.nothing_to_undo = There is no AI change to undo.
 err.receipt.changed_since = The receipt was changed after the AI, so its change cannot be undone any more.
 err.receipt.newer_first = The AI changed the receipt again after this. Undo the newer change first.
 err.receipt.still_being_read = The receipt is still being read. You can undo this afterwards.
+
+# the receipt: view, reading, created and changed, the bin
+receipt.reading_now = Being read. The receipt is ready in a moment.
+receipt.capture_open = The photos of this receipt are not complete yet.
+receipt.created = Created
+receipt.changed_last = Changed
+who.ai = AI
+who.reading = Recognition
+receipt.reread = Read again
+receipt.reread_changed = Read again (replaces your changes)
+hint.binned = {name} is in the bin.
+hint.binned.plain = The receipt is in the bin.
+hint.restored = The receipt is back.
+err.receipt.no_original = The receipt has no photo or file to read.
+
+# photo and file in one step
+capture.read = Read
+capture.more_photo = Another photo
+capture.more_file = Another file
+
+# the bin and the list
+bin.title = Bin
+bin.empty = The bin is empty
+bin.empty_text = Deleted receipts stay here for 30 days.
+bin.keeps = Deleted receipts stay for 30 days and then go for good, with their photos.
+bin.restore = Restore
+bin.today = deleted today
+bin.today_by = {who}, deleted today
+bin.on = deleted on {date}
+bin.on_by = {who}, deleted on {date}
+bin.left_one = 1 day left
+bin.left_other = {n} days left
+bin.empty_now = Empty the bin
+bin.empty_title = Empty the bin?
+bin.empty_question = Every receipt in it goes for good, with its photos.
+hint.bin_emptied = The bin is empty.
+receipts.reset = Reset filter

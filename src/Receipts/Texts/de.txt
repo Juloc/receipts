@@ -1,7 +1,6 @@
 # Die Texte von Belege. Dieselben Schlüssel wie in en.txt (I18N-01).
 nav.receipts = Belege
 hint.saved = Gespeichert.
-hint.deleted = Beleg gelöscht.
 hint.confirmed = Beleg bestätigt.
 hint.difference_accepted = Differenz akzeptiert.
 
@@ -36,9 +35,6 @@ state.failed = Fehler
 
 # der Beleg (Beleg A)
 receipt.untitled = Beleg ohne Laden
-receipt.delete_title = „{title}“ löschen?
-receipt.delete_title_plain = Diesen Beleg löschen?
-receipt.delete_text = Der Beleg wird endgültig gelöscht, mit allen Positionen.
 receipt.view = Ansicht
 receipt.tab_bon = Bon
 receipt.tab_pos = Positionen
@@ -69,11 +65,8 @@ receipt.line_discount = Rabatt
 receipt.line_deposit = Pfand
 receipt.line_deposit_return = Leergut
 receipt.line_qty = Menge
-receipt.line_qty_hint = Zum Beispiel 1 oder 1,2
 receipt.line_unit = Einzelpreis
 receipt.line_amount = Betrag
-receipt.line_remove = Zeile entfernen
-receipt.add_line = Zeile hinzufügen
 receipt.sums = Summen
 receipt.sum_total = Bon
 receipt.sum_lines = Positionen
@@ -105,7 +98,7 @@ aitool.read_receipt.title = Einen Beleg lesen
 # Foto und Datei (Liste und Seite /capture)
 receipts.photo = Foto
 receipts.file = Datei
-hint.captured = Fertig. Der Beleg wartet darauf, gelesen zu werden.
+hint.captured = Der Beleg wird gelesen.
 receipts.heic = Bitte als JPEG aufnehmen. Dieses Bildformat (HEIC) kann Belege nicht lesen.
 receipts.too_large = Das Bild ist zu groß (mehr als 40 Megapixel). Bitte kleiner aufnehmen.
 receipts.too_many_pages = Das PDF hat mehr als 10 Seiten.
@@ -119,11 +112,10 @@ capture.drop_photo = Foto aufnehmen oder wählen
 capture.drop_file = Datei hierher ziehen
 capture.formats = Bon ganz ins Bild legen. JPEG, PNG oder WebP.
 capture.send = Hinzufügen
-capture.taken = Aufgenommen
+capture.taken = Dieser Beleg
 capture.photo_n = Foto {n} von {m}
 capture.up = nach vorn
 capture.remove = löschen
-capture.done = Fertig
 capture.same_file = „{name}“ war schon auf einem Beleg und wurde nicht noch einmal angelegt.
 capture.same_file_open = Beleg öffnen
 receipt.add_original = Foto oder Datei hinzufügen
@@ -185,3 +177,40 @@ err.receipt.nothing_to_undo = Es gibt keine Änderung der KI, die man rückgäng
 err.receipt.changed_since = Der Beleg wurde seit der Änderung der KI geändert, deshalb lässt sie sich nicht mehr rückgängig machen.
 err.receipt.newer_first = Die KI hat den Beleg danach noch einmal geändert. Mach zuerst die neuere Änderung rückgängig.
 err.receipt.still_being_read = Der Beleg wird noch gelesen. Danach lässt sich das rückgängig machen.
+
+# der Beleg: Ansicht, Lesen, Erstellt und Geändert, Papierkorb
+receipt.reading_now = Wird gelesen. Der Beleg ist gleich fertig.
+receipt.capture_open = Die Fotos dieses Belegs sind noch nicht vollständig.
+receipt.created = Erstellt
+receipt.changed_last = Geändert
+who.ai = KI
+who.reading = Erkennung
+receipt.reread = Nochmal lesen
+receipt.reread_changed = Nochmal lesen (ersetzt deine Änderungen)
+hint.binned = {name} liegt im Papierkorb.
+hint.binned.plain = Der Beleg liegt im Papierkorb.
+hint.restored = Der Beleg ist wieder da.
+err.receipt.no_original = Der Beleg hat kein Foto und keine Datei zum Lesen.
+
+# Foto und Datei in einem Schritt
+capture.read = Lesen
+capture.more_photo = Noch ein Foto
+capture.more_file = Noch eine Datei
+
+# der Papierkorb und die Liste
+bin.title = Papierkorb
+bin.empty = Der Papierkorb ist leer
+bin.empty_text = Gelöschte Belege bleiben hier 30 Tage.
+bin.keeps = Gelöschte Belege bleiben 30 Tage und gehen dann mit ihren Fotos endgültig weg.
+bin.restore = Zurückholen
+bin.today = heute gelöscht
+bin.today_by = {who}, heute gelöscht
+bin.on = am {date} gelöscht
+bin.on_by = {who}, am {date} gelöscht
+bin.left_one = noch 1 Tag
+bin.left_other = noch {n} Tage
+bin.empty_now = Papierkorb leeren
+bin.empty_title = Papierkorb leeren?
+bin.empty_question = Alle Belege darin gehen mit ihren Fotos endgültig weg.
+hint.bin_emptied = Der Papierkorb ist leer.
+receipts.reset = Filter zurücksetzen
