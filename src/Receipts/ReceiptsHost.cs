@@ -38,6 +38,7 @@ public static class ReceiptsHost
         ],
         Roles =
         [
+            // only the administrator holds receipts.learned.reset (the profile of a chain is shared by all persons)
             new(Roles.Admin, new Localized("Administrator", "Administration")),
             new("member", new Localized("Member", "Mitglied"), ["receipts.read", "receipts.write"]),
             new("viewer", new Localized("Viewer", "Leser"), ["receipts.read"]),

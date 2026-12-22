@@ -12,17 +12,18 @@
 - Base `sync-base.sh` now copies `Base.Ocr` (built by Belege in base, merged and tagged `v2.0.1-dev.9`).
 - Milestone 0's own probe is dropped: base built `Base.Ocr` (PdfPig + RapidOcrNet), with an idle release of its memory.
 
-- **Reading** (22 Dec): migration 002 (`read_runs`), job `receipt.read` on base's queue with base's `IOcr`, queued by "Fertig"; `to_check` with reasons or `failed` with a code, one notification. Looked at in the running app with a made-up PDF and made-up photos (straight and turned): shop, day, total and items right. **Nothing confirms by itself yet:** there is no known shop before milestone 3, so every receipt has the reason `shop_unknown`.
+- **Reading** (22 Dec): migration 002 (`read_runs`), job `receipt.read` on base's queue with base's `IOcr`, queued by "Fertig"; `to_check` with reasons or `failed` with a code, one notification. Looked at in the running app with a made-up PDF and made-up photos (straight and turned): shop, day, total and items right.
+- **Learning** (22 Dec, branch `learning`): migration 003; a person's confirm teaches signs, line and token fixes and the shop's profile, and the reading uses them, so a second digital receipt of a confirmed shop confirms itself. Tested with made-up receipts; not looked at in the running app. No page "Gelernt" yet (needs a picture); its services are in `Service/Learnings/`.
 
 ## Branches
 
-- `dev`: everything above; no open branch or PR of Belege's own.
+- `dev`: everything above except learning, which is on `learning`.
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
-- **Next step:** milestone 3, learning ([plans/m3-learning.md](plans/m3-learning.md)), pulled forward because without a known shop nothing is ever sure; then the pages in the owner's chosen look (list A by day, receipt A two columns) with base's `DocView`, `LineEditor` and `SuggestionCard` (in base's merge queue), then the AI tools ([plans/ai-tools.md](plans/ai-tools.md), widened by the owner on 22 Dec: the AI may do everything, deleting always asks).
+- **Next step:** merge `learning` into `dev` (milestone 3, [plans/m3-learning.md](plans/m3-learning.md)); then the pages in the owner's chosen look (list A by day, receipt A two columns) with base's `DocView`, `LineEditor` and `SuggestionCard` (in base's merge queue), then the AI tools ([plans/ai-tools.md](plans/ai-tools.md), widened by the owner on 22 Dec: the AI may do everything, deleting always asks).
 
 ## Waiting for base (asked 2026-12-13)
 
-`Base.Ocr` (dev.3; idle release and `PdfPages.Count` in dev.4), a job queue and the web share target (second base chief), groups and a directory of the own group for sharing (after dev.4, decision 20). `FileSaver.SaveAsync` exists since dev.2. Migration 002 and the reading job are built (branch `reading`). Later: the capability store (request 4) for Finanzen (milestone 6).
+`Base.Ocr` (dev.3; idle release and `PdfPages.Count` in dev.4), a job queue and the web share target (second base chief), groups and a directory of the own group for sharing (after dev.4, decision 20). `FileSaver.SaveAsync` exists since dev.2. Migration 002 and the reading job are built. Later: the capability store (request 4) for Finanzen (milestone 6).
 
 ## Ready for release
 

@@ -4,8 +4,8 @@ using Base.Core;
 
 namespace Receipts.Receipts;
 
-/// <summary>A line of a save once it is read.</summary>
-internal sealed record CleanLine(string Kind, string Name, decimal Quantity, decimal? UnitPrice, decimal Amount);
+/// <summary>A line of a save once it is read; <paramref name="Index"/> is the form's row, which is the position of the stored line it came from (a new row lies behind the last one).</summary>
+internal sealed record CleanLine(int Index, string Kind, string Name, decimal Quantity, decimal? UnitPrice, decimal Amount);
 
 /// <summary>A save once it is read: every text that was a number or a day is one now.</summary>
 internal sealed record CleanReceipt(string Shop, DateOnly? Day, TimeOnly? Time, string Kind, string? Payment, string Currency, decimal? Total, IReadOnlyList<CleanLine> Lines);
@@ -73,7 +73,7 @@ internal static partial class ReceiptInput
             if (string.IsNullOrWhiteSpace(l.Amount)) v.Fail(p + "amount", Validator.Required);
             else if (Amounts.Parse(l.Amount) is { } a) amount = a;
             else v.Fail(p + "amount", Validator.NotValid);
-            lines.Add(new CleanLine(lkind, name, qty, unit, amount));
+            lines.Add(new CleanLine(l.Index, lkind, name, qty, unit, amount));
         }
         return v.Ok ? (new CleanReceipt(shop, day, time, kind, payment.Length == 0 ? null : payment, i.Currency!, total, lines), v) : (null, v);
     }

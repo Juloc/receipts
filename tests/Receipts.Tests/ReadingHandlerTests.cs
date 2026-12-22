@@ -264,4 +264,61 @@ public partial class ReceiptPagesTests
         Assert.True(ReadFail.Final("ocr_unreadable"));
         Assert.False(ReadFail.Final("ocr_timeout"));
     }
+
+    [Fact]
+    public async Task What_a_person_confirms_makes_the_next_receipt_of_the_shop_confirm_itself_and_teaches_nobody_else()
+    {
+        var (kit, a, b) = await StartAsync();
+        await using var cleanup = kit;
+        var first = CorpusReceipt.Load("50-hofladen-erster");
+        var second = CorpusReceipt.Load("51-hofladen-zweiter");
+        var one = await Waiting(kit, a, first);
+        await Handler(kit, new FakeOcr(_ => Read(first))).RunAsync(Job(one.Id, one.Version), default);
+        Assert.Equal("to_check", await StateOf(kit, one.Id));
+        await Confirm(kit, a, one.Id);
+
+        var two = await Waiting(kit, a, second);
+        await Handler(kit, new FakeOcr(_ => Read(second))).RunAsync(Job(two.Id, two.Version), default);
+
+        Assert.Equal("confirmed", await StateOf(kit, two.Id));
+        Assert.Equal("auto", await Scalar<string>(kit, "select confirmed_by from receipts where id = $1", two.Id));
+        Assert.Equal(1, await Notices(kit, a.Id));                    // the first one only
+        Assert.Equal(await Scalar<Guid>(kit, "select shop_id from receipts where id = $1", one.Id), await Scalar<Guid>(kit, "select shop_id from receipts where id = $1", two.Id));
+
+        var others = await Waiting(kit, b, second);
+        await Handler(kit, new FakeOcr(_ => Read(second))).RunAsync(Job(others.Id, others.Version), default);
+        Assert.Equal("to_check", await StateOf(kit, others.Id));
+        Assert.Contains("shop_unknown", await Scalar<string[]>(kit, "select reasons from receipts where id = $1", others.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]     // the first one is confirmed (it has a shop) and the second is read without knowing it
+    [InlineData(false)]    // the first one has the printed name only and the second is read with a known shop
+    public async Task A_duplicate_is_found_when_one_of_the_two_has_a_shop_and_the_other_only_the_printed_name(bool firstHasTheShop)
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var c = CorpusReceipt.Load("50-hofladen-erster");
+        var handler = Handler(kit, new FakeOcr(_ => Read(c)));
+        var first = await Waiting(kit, a, c);
+        await handler.RunAsync(Job(first.Id, first.Version), default);
+        if (firstHasTheShop)
+        {
+            await Confirm(kit, a, first.Id);
+            await Exec(kit, "delete from shop_signs where user_id = $1", a.Id);
+        }
+        else
+        {
+            var shop = Guid.NewGuid();
+            await Exec(kit, "insert into shops (id, user_id, name, created_at) values ($1, $2, 'Hofladen Beispiel', now())", shop, a.Id);
+            await Exec(kit, "insert into shop_signs (id, shop_id, user_id, kind, value_norm) values (gen_random_uuid(), $1, $2, 'name', 'hofladenbeispiel')", shop, a.Id);
+        }
+        var second = await Waiting(kit, a, c);
+        await handler.RunAsync(Job(second.Id, second.Version), default);
+
+        Assert.Equal(!firstHasTheShop, await Scalar<bool>(kit, "select shop_id is not null from receipts where id = $1", second.Id));
+        Assert.True(await Scalar<bool>(kit, "select 'maybe_duplicate' = any(reasons) from receipts where id = $1", second.Id));
+        var page = await (await kit.Client.SendAsync(kit.Get("/r/" + second.Id.ToString("D"), a.Cookie))).Content.ReadAsStringAsync();
+        Assert.Contains("/r/" + first.Id.ToString("D"), page);
+    }
 }

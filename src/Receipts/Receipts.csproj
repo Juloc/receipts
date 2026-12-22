@@ -20,4 +20,8 @@
     <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Ocr\Base.Ocr.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the tests ask the stores what a page never asks by itself (what was learned for a person) -->
+    <InternalsVisibleTo Include="Receipts.Tests" />
+  </ItemGroup>
 </Project>
