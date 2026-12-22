@@ -112,18 +112,7 @@ create index booking_links_booking on booking_links (user_id, booking_id) where 
 **Linking a booking** (R2, R6): on confirm, under `select … for update` of the receipt row, Σ `used_amount` of the receipt's confirmed links ≤ the receipt's total, and Σ `used_amount` of all confirmed links to that booking ≤ `booking_amount_seen`.
 
 ```sql
--- 002_reading.sql
-create table read_jobs (
-  id uuid primary key, receipt_id uuid not null, user_id uuid not null,
-  rung text not null check (rung in ('text','ocr','paperless_text','ai_text','ai_image')),
-  state text not null check (state in ('queued','running','done','failed')),
-  lease uuid, lease_until timestamptz,                -- every write is fenced by the lease it took
-  attempts smallint not null default 0, next_at timestamptz not null,
-  step text, error_code text, created_at timestamptz not null,
-  foreign key (receipt_id, user_id) references receipts (id, user_id) on delete cascade
-);
-create unique index read_jobs_one_live on read_jobs (receipt_id) where state in ('queued','running');
-create index read_jobs_next on read_jobs (rung, next_at) where state in ('queued','running');
+-- 002_reading.sql (the queue is base's table jobs; only the raw result is kept here)
 create table read_runs (
   id uuid primary key, receipt_id uuid not null, user_id uuid not null,
   rung text not null, engine text not null, certainty real, ms int not null,
@@ -131,8 +120,11 @@ create table read_runs (
   created_at timestamptz not null,
   foreign key (receipt_id, user_id) references receipts (id, user_id) on delete cascade
 );
+create index read_runs_receipt on read_runs (receipt_id, created_at);
 create index read_runs_age on read_runs (created_at) where lines is not null;
 ```
+
+The queue is base's (`Jobs`, table `jobs`, decision 739): there is **no** `read_jobs` table. A job is kind `receipt.read`, key = the receipt id, payload = `{version}`; the unique (kind, key) of base is the "one live job per receipt".
 
 ```sql
 -- 003_learning.sql  (all the person's own, except chain profiles; section 4)
@@ -184,7 +176,7 @@ create table paperless_documents (
 
 ## 3. The reading ladder
 
-One worker per rung, each a `BackgroundService`. **Taking a job:** `state = 'queued' and next_at <= now()`, or `state = 'running' and lease_until < now()` (an expired lease counts as an attempt), `for update skip locked`, a new `lease` and 5 minutes. **Writing a result:** only while the job still holds its lease, and only when the receipt is `reading` or `to_check` with the `version` the job read; otherwise the result is kept in `read_runs` and nothing else changes. **Attempts:** at most 3 (after 1 and 5 minutes); then the job is `failed` and the receipt goes to `to_check` (when it has lines) or `failed`, with the code. Only one live job per receipt (unique index). "Nochmal lesen" and "Mit KI lesen" on a confirmed receipt first ask "Bestätigung aufheben?"; the receipt goes back to `to_check`.
+**One job per receipt** on base's durable queue (`Jobs.QueueAsync` inside the write that makes the receipt ready: `FinishCapture`; kind `receipt.read`, key = receipt id, payload = the `version`), run by one `IJobHandler` (`Workers/ReadReceiptHandler`). It reads every source in order with base's `IOcr` (60 s cancel per file; `pdf_text` gives rung `text`, `ocr` gives rung `ocr`), parses, checks. **Writing a result:** only when the receipt is still `reading` with the `version` the job was queued with; otherwise the result is kept in `read_runs` and nothing else changes. The job's attempts are base's: 3 tries with base's back-off (30 s, 2 min); a code that no retry can mend (`ocr_unreadable`, `ocr_too_large`, `ocr_too_many_pages`) ends at once; after the last try the receipt is `failed` with the code in `reasons`. Auto-confirm goes through `ReceiptStore.ConfirmAsync`, the same routine as a manual confirm. The owner gets one base notification when the receipt lands in `to_check` or `failed` (none when it is confirmed). "Nochmal lesen" and "Mit KI lesen" on a confirmed receipt first ask "Bestätigung aufheben?"; the receipt goes back to `to_check`.
 
 | Rung | When | What | May auto-confirm |
 |---|---|---|---|
@@ -302,7 +294,7 @@ A worker runs per person every `every_minutes`: documents matching the query wit
 3. AI client: images in a request and a JSON answer shape. *Until then:* `ai_image` absent; JSON parsed here.
 4. Capabilities (CONTRACT §4): door, key store, binding page. *Until then:* 005 here.
 5. A share target in the manifest and `capture` on the file drop. *Until then:* stopgaps in milestone 1.
-6. A job queue (lease, fencing, retry, max attempts). *Until then:* `read_jobs` here.
+6. A job queue (lease, fencing, retry, max attempts). *Done:* base's `Jobs` (decision 739), used since 22 Dec.
 7. **A server-side save of a file for a person** (`Files.SaveAsync(person, stream, name, ownerKey)` doing all of FILE-01 and FILE-02: sniff, quota, hash, the observer), for Paperless downloads. *Until then:* a marked stopgap that calls base's pieces in the same order as the upload door.
 
 **Base's answer (its chief, 2026-12-11):** all requests are on its list. A tag `v2.0.0-dev.69` comes once its current batch is green; until then `new-app.sh --head`. `capture` on the file drop is in that batch; the share target later. Text recognition is built here as an **optional module** (an app turns it on; no package in apps that do not), marked "hand over to base"; base takes it after the owner confirms the CODE-02 change for base. The AI with images, the capability door, the job queue, `Files.SaveAsync` and the shared-rows exception come in later base batches; stopgaps here until then. The AI gateway now lives in the `ai` app.
