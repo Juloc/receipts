@@ -94,3 +94,9 @@ from generate_series(1, 2) as n, (select id from users order by created_at limit
 insert into receipt_sources (id, receipt_id, user_id, position, file_id, sha256)
 select gen_random_uuid(), '00000000-0000-7000-8000-000000000104', u.id, n - 1, ('00000000-0000-7000-8000-0000000000f' || (4 + n))::uuid, sha256(convert_to('seed-original-' || n, 'UTF8'))
 from generate_series(1, 2) as n, (select id from users order by created_at limit 1) as u;
+
+-- An AI change on the receipt 0103 that can still be undone, so its notice and "Rückgängig" are walked. The kept state is the receipt as it stands.
+insert into receipt_ai_changes (id, receipt_id, user_id, kind, tool, before, version_after, created_at)
+select gen_random_uuid(), r.id, r.user_id, 'lines', 'change_receipt_lines',
+       jsonb_build_object('head', to_jsonb(r), 'lines', coalesce((select jsonb_agg(to_jsonb(l) order by l.position) from receipt_lines l where l.receipt_id = r.id), '[]'::jsonb)), r.version, now() - interval '2 hours'
+from receipts r where r.id = '00000000-0000-7000-8000-000000000103';
