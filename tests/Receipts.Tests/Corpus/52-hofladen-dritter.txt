@@ -1,0 +1,27 @@
+# farm shop, third receipt
+# total: 6.18
+# upload: 2026-12-13
+# rung: text
+# lines: 4
+# reasons: shop_unknown
+# shop: none
+# day: 2026-12-11
+# paid: 6.18
+# items: item:1.49 item:1.99 item:3.20 discount:-0.50
+Hofladen Beispiel
+Feldweg 3
+12345 Beispielstadt
+UID Nr.: DE000000050
+----------------------------------------
+HOFMILCH                        1,49 B
+TOMATFN                         1,99 B
+HOFKAESE                        3,20 B
+HOFBONUS                       -0,50
+----------------------------------------
+SUMME                   EUR     6,18
+Gegeben Karte                   6,18
+Steuer %   Netto  Steuer  Brutto
+B  7,0%     5,78   0,40     6,18
+11.12.2026 12:13
+Beleg-Nr. 5002
+Vielen Dank
