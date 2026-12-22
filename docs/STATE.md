@@ -19,7 +19,7 @@
 
 - `dev`: everything above except learning, which is on `learning`.
 - Reviews of 13 Dec and the fix list: [reviews/](reviews/). Plans written: [plans/ai-tools.md](plans/ai-tools.md), [plans/m3-learning.md](plans/m3-learning.md), [plans/search.md](plans/search.md).
-- **Next step:** merge `learning` into `dev` (milestone 3, [plans/m3-learning.md](plans/m3-learning.md)); then the pages in the owner's chosen look (list A by day, receipt A two columns) with base's `DocView`, `LineEditor` and `SuggestionCard` (in base's merge queue), then the AI tools ([plans/ai-tools.md](plans/ai-tools.md), widened by the owner on 22 Dec: the AI may do everything, deleting always asks).
+- **Next step:** the pages in the owner's chosen look (list A by day, receipt A two columns, the original in `DocView`, the lines in `LineEditor`) once the base tag with these parts is lifted; amounts in the fields with the language's decimal mark; one way instead of "Hinzufügen" and then "Fertig". Then the AI tools ([plans/ai-tools.md](plans/ai-tools.md), widened by the owner on 22 Dec: the AI may do everything, deleting always asks). Milestone 3 (learning) was looked at in the running app on 22 Dec: the first receipt confirmed by hand with another shop name, the second of that shop confirmed itself with it.
 
 ## Waiting for base (asked 2026-12-13)
 
