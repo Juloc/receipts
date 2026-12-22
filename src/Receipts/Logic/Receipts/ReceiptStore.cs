@@ -52,7 +52,7 @@ internal static class ReceiptStore
         accepted is { } a && sums.Difference is { } d && a == d && stored is { } f && f.AsSpan().SequenceEqual(fingerprint);
 
     /// <summary>
-    /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show. The caller has locked the row and checked the sums. Returns the new version.
+    /// The one way a receipt is confirmed, by the person (<c>ConfirmReceipt</c>) or by the reading (<c>auto</c>): the receipt is "confirmed" with the fingerprint of the money and the reasons the sums still show, and a person's confirm teaches the reader (<see cref="LearningStore"/>). The caller has locked the row and checked the sums. Returns the new version.
     /// </summary>
     public static async ValueTask<int> ConfirmAsync(SqlTx tx, Guid id, LockedReceipt row, SumsResult sums, byte[] fingerprint, string by, DateTimeOffset now, CancellationToken ct)
     {
@@ -61,6 +61,7 @@ internal static class ReceiptStore
             update receipts set state = 'confirmed', confirmed_by = $7, confirmed_at = $3, fingerprint = $4, reasons = $5, version = $6, updated_at = $3
             where id = $1 and user_id = $2
             """, ct, id, row.Owner, now, fingerprint, sums.Reasons.ToArray(), version, by);
+        if (by == "person") await LearningStore.LearnAsync(tx, id, row.Owner, now, ct);      // "auto" teaches nothing (R11)
         return version;
     }
 }

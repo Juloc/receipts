@@ -93,9 +93,10 @@ public sealed class ReadReceiptHandler(DataSources data, FileDisk disk, IOcr ocr
         IReadOnlyList<string> reasons;
         await using (var tx = await SqlTx.BeginAsync(data.Write, ct))
         {
-            var parsed = ReceiptParser.Parse(lines, await ReadStore.SignsAsync(tx, target.Owner, ct));
+            var learned = await LearningStore.ForParserAsync(tx, target.Owner, ct);
+            var parsed = ReceiptParser.Parse(lines, learned);
             var duplicate = await ReadStore.DuplicateAsync(tx, receipt, target.Owner, parsed, ct);
-            var context = new CheckContext(rung, false, target.UploadDay, duplicate);
+            var context = new CheckContext(rung, learned.Profiles.Any(p => p.ShopId == parsed.ShopId), target.UploadDay, duplicate);
             var checks = SureChecks.Reasons(parsed, context);
             var now = clock.GetUtcNow();
             reasons = checks;

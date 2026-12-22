@@ -17,7 +17,8 @@ public sealed class ReadReceipt : Service<Guid, ReceiptView>
                r.accepted_difference, r.fingerprint, r.created_at, r.user_id <> $2,
                (r.user_id = $2 or coalesce((select sh.can_write from receipt_shares sh where sh.receipt_id = r.id and sh.person_id = $2), false)),
                r.reasons,
-               (select d.id from receipts d where 'maybe_duplicate' = any(r.reasons) and d.user_id = r.user_id and d.id <> r.id and (d.shop_id = r.shop_id or lower(d.shop_text) = lower(r.shop_text)) and d.day = r.day and d.total = r.total
+               (select d.id from receipts d where 'maybe_duplicate' = any(r.reasons) and d.user_id = r.user_id and d.id <> r.id and (d.shop_id = r.shop_id or lower(d.shop_text) = lower(r.shop_text)
+                  or lower(coalesce((select k.name from shops k where k.id = d.shop_id), d.shop_text)) = lower(coalesce(s.name, r.shop_text))) and d.day = r.day and d.total = r.total
                   and ((d.receipt_no is not null and d.receipt_no = r.receipt_no) or (d.time is not null and d.time = r.time)) order by d.created_at limit 1)
         from visible_receipts($2) r left join shops s on s.id = r.shop_id
         where r.id = $1
