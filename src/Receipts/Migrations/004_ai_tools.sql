@@ -11,10 +11,9 @@ $$;
 -- a reading was asked for ("Fertig", or a reread) and has not written yet: a restore queues it again only then; an unfinished capture stays one
 alter table receipts add column read_due boolean not null default false;
 
--- the same bytes may be a source again while the first receipt is in the bin
-alter table receipt_sources add column binned boolean not null default false;
+-- "the same file" is computed at the upload: only a source of a live receipt counts, so the same bytes can be a new receipt's original while the first is in the bin, and count again once it is restored
 drop index receipt_sources_dup;
-create unique index receipt_sources_dup on receipt_sources (user_id, sha256, coalesce(page,0)) where not binned;
+create index receipt_sources_same on receipt_sources (user_id, sha256);
 
 alter table receipts drop constraint receipts_confirmed_by_check;
 alter table receipts add constraint receipts_confirmed_by_check check (confirmed_by in ('person','auto','ai'));

@@ -158,7 +158,9 @@ alter table receipts add column shop_origin text check (shop_origin in ('parser'
 alter table receipts add column deleted_at timestamptz;   -- the bin (base `Bin`): set = gone for everybody, purged after 30 days with files and signs
 create index receipts_bin on receipts (deleted_at) where deleted_at is not null;
 -- visible_receipts leaves the bin out; confirmed_by also takes 'ai'
-alter table receipt_sources add column binned boolean not null default false;   -- the "same bytes" index counts only sources that are not binned
+drop index receipt_sources_dup;   -- "the same file" is computed at the upload from the live receipts (advisory lock per person and hash)
+create index receipt_sources_same on receipt_sources (user_id, sha256);
+alter table receipts add column read_due boolean not null default false;   -- a reading asked for and not written yet: a restore queues it again
 create table receipt_ai_changes (                        -- the receipt and its lines before one AI write, whole (jsonb), so an undo restores every column
   id uuid primary key, receipt_id uuid not null, user_id uuid not null,
   kind text not null check (kind in ('create','head','lines','confirm','accept','reread')), tool text not null,

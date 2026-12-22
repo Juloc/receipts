@@ -452,7 +452,6 @@ public partial class ReceiptPagesTests
         Assert.Equal(version, await Version(kit, id));
         Assert.Equal(HttpStatusCode.OK, await Status(kit, a, $"/files/{file}"));
         Assert.Equal(HttpStatusCode.OK, await Status(kit, b, $"/r/{id}"));
-        Assert.Equal(1, await Scalar<long>(kit, "select count(*) from receipt_sources where receipt_id = $1 and not binned", id));
         await Refused(kit, model, "not_found", "restore_receipt", new { id });
     }
 
@@ -480,6 +479,23 @@ public partial class ReceiptPagesTests
         await Handler(kit, new FakeOcr(_ => Read(c), () => Delete(kit, a, id).GetAwaiter().GetResult())).RunAsync(Job(id, version), default);
         Assert.Equal(0, await Scalar<long>(kit, "select (select count(*) from receipt_lines where receipt_id = $1) + (select count(*) from read_runs where receipt_id = $1)", id));
         Assert.Equal(0, await Notices(kit, a.Id));
+    }
+
+    [Fact]
+    public async Task A_restored_receipts_original_counts_again_for_the_same_file()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var bytes = (byte[])[.. JpegBytes, 4];
+        var (first, _) = await ReceiptWithOriginal(kit, a, bytes);
+        await Delete(kit, a, first);
+        var (second, _) = await ReceiptWithOriginal(kit, a, bytes);
+        await Ok(kit, await ModelOf(kit, a), "restore_receipt", new { id = first });
+        await Exec(kit, "delete from receipts where id = $1", second);
+
+        var (third, _) = await ReceiptWithOriginal(kit, a, bytes);
+        Assert.Equal(0, await Scalar<long>(kit, "select count(*) from receipt_sources where receipt_id = $1", third));
+        Assert.Contains($"/r/{first}", await (await kit.Client.SendAsync(kit.Get($"/capture/{third}", a.Cookie))).Content.ReadAsStringAsync());
     }
 
     [Fact]

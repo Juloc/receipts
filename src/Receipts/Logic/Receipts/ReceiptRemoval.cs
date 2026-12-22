@@ -22,7 +22,6 @@ internal static class ReceiptRemoval
     {
         if (!await Bin.DeleteAsync(tx, "receipts", receipt, owner, now, ct)) return false;
         foreach (var file in await tx.QueryAsync(LiveFilesSql, static r => r.GetGuid(0), ct, receipt, owner)) await FileStore.DeleteAsync(tx, owner, file, now, ct);
-        await tx.ExecAsync("update receipt_sources set binned = true where receipt_id = $1 and user_id = $2", ct, receipt, owner);
         await ReprofileAsync(tx, receipt, owner, now, ct);
         return true;
     }
@@ -38,11 +37,6 @@ internal static class ReceiptRemoval
             where f.user_id = $2 and (f.owner_key = 'receipt:' || $1::text or exists (select 1 from receipt_sources s where s.receipt_id = $1 and s.user_id = $2 and s.file_id = f.id))
             """, static r => r.GetGuid(0), ct, receipt, owner);
         foreach (var file in files) await FileStore.RestoreAsync(tx, owner, file, now, ct);
-        // a source whose bytes are meanwhile a source of another receipt stays marked: only one may count for the "same file" look-up
-        await tx.ExecAsync("""
-            update receipt_sources s set binned = false where s.receipt_id = $1 and s.user_id = $2
-              and not exists (select 1 from receipt_sources o where o.user_id = s.user_id and o.sha256 = s.sha256 and coalesce(o.page, 0) = coalesce(s.page, 0) and not o.binned)
-            """, ct, receipt, owner);
         await Bin.RestoreAsync(tx, "receipts", receipt, owner, now, ct);
         await ReprofileAsync(tx, receipt, owner, now, ct);
         // the reading job did nothing while the receipt was in the bin

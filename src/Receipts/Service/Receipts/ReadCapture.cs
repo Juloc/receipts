@@ -18,7 +18,7 @@ public sealed class ReadCapture : Service<Guid, CaptureView>
 
     // a file with this receipt's key that is no source of anybody; Other: the receipt that already has the same bytes
     private const string StraysSql = """
-        select f.id, f.name, (select s.receipt_id from receipt_sources s where s.user_id = f.user_id and s.sha256 = f.sha256 and not s.binned limit 1)
+        select f.id, f.name, (select s.receipt_id from receipt_sources s join receipts r on r.id = s.receipt_id and r.user_id = s.user_id where s.user_id = f.user_id and s.sha256 = f.sha256 and r.deleted_at is null order by r.created_at limit 1)
         from files f where f.user_id = $2 and f.owner_key = 'receipt:' || $1::text and f.deleted_at is null
           and not exists (select 1 from receipt_sources s where s.file_id = f.id) order by f.created_at
         """;
