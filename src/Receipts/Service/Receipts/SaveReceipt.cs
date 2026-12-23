@@ -17,6 +17,8 @@ public sealed class SaveReceipt(TimeProvider clock, Zones zones) : Service<SaveR
     {
         // the version first: a stale form is refused as stale even when a field is wrong too, so mending the field never turns it into a save over the newer receipt
         if (await ReceiptStore.LockAsync(c.Tx, c.In.Id, c.UserId, c.Ct) is not { } row) return Error.NotFound();
+        // a reading that is under way would write over the save, or be lost: nothing is written until it is done
+        if (row.State == ReceiptStates.Reading && row.ReadDue) return Error.Conflict("receipt.being_read", "The receipt is being read.");
         if (row.Version != c.In.Version) return Error.Conflict("receipt.changed", "The receipt was changed in the meantime.");
         var (clean, check) = ReceiptInput.Clean(c.In);       // once: the wrong fields come back as the error of the save (FORM-02)
         if (clean is null) return check.Error!;

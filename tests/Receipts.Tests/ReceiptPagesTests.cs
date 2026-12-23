@@ -212,4 +212,29 @@ public partial class ReceiptPagesTests
         Assert.Equal(HttpStatusCode.SeeOther, (await Step(kit, a, id, "delete")).StatusCode);                                                                      // the owner can
         Assert.Equal(1, await Scalar<long>(kit, "select count(*) from receipts where id = $1 and deleted_at is not null", id));
     }
+
+    [Fact]
+    public async Task A_receipt_being_read_shows_no_form_and_refuses_a_save()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var version = await VersionOf(kit, a, id);
+        await Exec(kit, "update receipts set state = 'reading', read_due = true where id = $1", id);
+
+        var html = await (await kit.Client.SendAsync(kit.Get("/r/" + id, a.Cookie))).Content.ReadAsStringAsync();
+        Assert.Contains("data-reading", html);
+        Assert.DoesNotContain("name=\"shop\"", html);
+        Assert.DoesNotContain("value=\"confirm\"", html);
+        Assert.DoesNotContain("value=\"save\"", html);
+        Assert.Contains("value=\"delete\"", html);
+
+        var saved = await Post(kit, a, "/r/" + id, Form(version, "2,00", "2,00"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, saved.StatusCode);
+        Assert.Contains("wird gerade gelesen", await saved.Content.ReadAsStringAsync());
+        await using var cmd = kit.Data.CreateCommand("select count(*) from receipt_lines where receipt_id = $1");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = id });
+        Assert.Equal(0L, await cmd.ExecuteScalarAsync());
+        Assert.Equal("reading", await StateOf(kit, id));
+    }
 }

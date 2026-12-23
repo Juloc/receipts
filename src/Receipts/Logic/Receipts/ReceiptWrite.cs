@@ -60,7 +60,7 @@ internal static class ReceiptWrite
         var print = Fingerprint.Of(clean.Total, clean.Currency, money);
         var moneyChanged = row.Fingerprint is { } old && !old.AsSpan().SequenceEqual(print);
         // a confirmed receipt goes back to "to check" when the money changed, or when the write leaves a reason a confirm would refuse (no total, no lines, no shop, no day)
-        // a person who saves a receipt that is being read, or could not be read, has filled it in: it is "to check", and a late reading finds another version and keeps only its run
+        // a person who saves an unfinished capture, or a receipt that could not be read, has filled it in: it is "to check" (a receipt being read is refused before)
         var state = row.State == ReceiptStates.Confirmed && (moneyChanged || sums.Reasons.Any(r => r != Reason.SumDiffers)) ? ReceiptStates.ToCheck
             : by == "person" && row.State is ReceiptStates.Reading or ReceiptStates.Failed ? ReceiptStates.ToCheck : row.State;
 

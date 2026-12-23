@@ -10,9 +10,9 @@ namespace Receipts.Receipts;
 
 /// <summary>
 /// Beleg A: one receipt as one page. Wide: the original on the left (base's <c>DocView</c> over the page pictures), the head, the lines in base's <c>LineEditor</c> and the sums on the right; a phone shows them as two tabs, "Bon" and
-/// "Positionen" (it opens on "Positionen"; the tab is the address <c>?tab=</c>, so it works without script). Head and lines are ONE form (PAGE-01): a save writes both, a ticked line is removed, blank lines are skipped, and the line editor gives the row
+/// "Positionen" (it opens on "Positionen"; the tab is the address <c>?tab=</c>, so it works without script; with script the panes swap in place). Head and lines are ONE form (PAGE-01): a save writes both, a ticked line is removed, blank lines are skipped, and the line editor gives the row
 /// of every line, so a moved line keeps what was printed on it. "Bestätigen" and "Differenz akzeptieren" save what is typed first and then take their own step; "Nochmal lesen" and "Löschen" take theirs without saving. Amounts are written with the
-/// page language's decimal mark. A person who may only read sees the receipt without a form. Another person's receipt is 404.
+/// page language's decimal mark. While a receipt is being read there is no form, no sums and no "Bestätigen", only "Löschen". A person who may only read sees the receipt without a form. Another person's receipt is 404.
 /// </summary>
 // P5: a receipt may have up to 300 lines (ReceiptInput.MaxLines) and every line is a row of five fields, so the editor writes up to about 1 MB; budget-seed.sql seeds one receipt with 300 lines (b2) so the test measures it.
 // Calls and trips: the receipt is one call and one trip; at the first look at originals without page pictures a second call makes them (its own connections, one insert per original).
@@ -282,16 +282,25 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
         if (_stale) page.Add(new El(Tag.P, new LinkButton("/r/" + v.Id.ToString("D"), "receipt.reload", ButtonKind.Outline) { IconName = Ic.Refresh }));
         page.Add(new El(Tag.Div, new Capsule("receipt.view", new NavLink("?tab=bon", "receipt.tab_bon", _tab == "bon"), new NavLink("?tab=pos", "receipt.tab_pos", _tab == "pos"))).Class("receipt-tabs"));
 
-        var bon = new El(Tag.Div, Original()).Class("receipt-pane").Class("stack");
+        // while it is being read there is nothing to type or to confirm: the notice, the original and what is stored already
+        var beingRead = v.State == ReceiptStates.Reading && v.ReadDue;
+        var bon = new El(Tag.Div, Original()).Class("receipt-pane").Class("stack").Set(Attr.Data("pane"), "bon");
         var right = new List<IComponent>(3);
         if (ReadingNotice() is { } reading) right.Add(reading);
-        right.Add(_mayWrite ? EditForm() : ReadOnly());
-        right.Add(Sums());
-        var main = new El(Tag.Div, [.. right]).Class("receipt-pane").Class("stack");
+        right.Add(_mayWrite && !beingRead ? EditForm() : ReadOnly());
+        if (!beingRead) right.Add(Sums());
+        var main = new El(Tag.Div, [.. right]).Class("receipt-pane").Class("stack").Set(Attr.Data("pane"), "pos");
         if (_tab == "bon") main.Class("off"); else bon.Class("off");
         page.Add(new El(Tag.Div, bon, main).Class("receipt-cols"));
 
         if (!_mayWrite) return;
+        if (beingRead)
+        {
+            if (v.Shared) return;
+            page.Add(new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", v.Version.ToString(CultureInfo.InvariantCulture))) { Id = FormId });
+            page.Add(new ActionBar(null, null, new Button("common.delete", ButtonKind.QuietDanger) { FormId = FormId, Name = "act", Value = "delete", IconName = Ic.Trash, InMenu = true }) { Pill = true });
+            return;
+        }
         var bar = new List<IComponent>();
         if (v.State != ReceiptStates.Confirmed) bar.Add(new Button("receipt.confirm", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "confirm", IconName = Ic.CheckCircle });
         bar.Add(new Button("common.save", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check });

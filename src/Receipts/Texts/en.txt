@@ -191,6 +191,7 @@ receipt.reread_changed = Read again (replaces your changes)
 hint.binned = {name} is in the bin.
 hint.binned.plain = The receipt is in the bin.
 hint.restored = The receipt is back.
+err.receipt.being_read = The receipt is being read and can be changed only afterwards.
 err.receipt.no_original = The receipt has no photo or file to read.
 
 # photo and file in one step

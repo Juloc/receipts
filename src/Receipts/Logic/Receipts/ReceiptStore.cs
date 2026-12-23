@@ -7,7 +7,7 @@ using Npgsql;
 namespace Receipts.Receipts;
 
 /// <summary>The row of a receipt that a write holds locked: who owns it and what the sums need.</summary>
-internal sealed record LockedReceipt(Guid Owner, int Version, string State, decimal? Total, string Currency, decimal? Subtotal, decimal? Rounding, bool HasShop, bool HasDay, decimal? Accepted, byte[]? Fingerprint);
+internal sealed record LockedReceipt(Guid Owner, int Version, string State, decimal? Total, string Currency, decimal? Subtotal, decimal? Rounding, bool HasShop, bool HasDay, decimal? Accepted, byte[]? Fingerprint, bool ReadDue = false);
 
 /// <summary>
 /// What more than one service does with a receipt in a write: find it for the caller, lock it, read its lines, weigh it. It takes a transaction and never opens one (SVC-01). Every statement
@@ -30,11 +30,11 @@ internal static class ReceiptStore
     {
         if (await WritableOwnerAsync(tx, receipt, caller, ct) is not { } owner) return null;
         var rows = await tx.QueryAsync("""
-            select version, state, total, currency, subtotal, rounding, (coalesce(shop_text, '') <> '' or shop_id is not null), day is not null, accepted_difference, fingerprint
+            select version, state, total, currency, subtotal, rounding, (coalesce(shop_text, '') <> '' or shop_id is not null), day is not null, accepted_difference, fingerprint, read_due
             from receipts where id = $1 and user_id = $2 and deleted_at is null for update
             """,
             r => new LockedReceipt(owner, r.GetInt32(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetDecimal(2), r.GetString(3).Trim(), r.IsDBNull(4) ? null : r.GetDecimal(4), r.IsDBNull(5) ? null : r.GetDecimal(5),
-                r.GetBoolean(6), r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetFieldValue<byte[]>(9)), ct, receipt, owner);
+                r.GetBoolean(6), r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetDecimal(8), r.IsDBNull(9) ? null : r.GetFieldValue<byte[]>(9), r.GetBoolean(10)), ct, receipt, owner);
         return rows.Count == 1 ? rows[0] : null;
     }
 

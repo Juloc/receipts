@@ -191,6 +191,7 @@ receipt.reread_changed = Nochmal lesen (ersetzt deine Änderungen)
 hint.binned = {name} liegt im Papierkorb.
 hint.binned.plain = Der Beleg liegt im Papierkorb.
 hint.restored = Der Beleg ist wieder da.
+err.receipt.being_read = Der Beleg wird gerade gelesen und lässt sich erst danach ändern.
 err.receipt.no_original = Der Beleg hat kein Foto und keine Datei zum Lesen.
 
 # Foto und Datei in einem Schritt
