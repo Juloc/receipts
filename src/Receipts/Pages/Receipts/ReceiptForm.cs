@@ -30,12 +30,12 @@ internal static class ReceiptForm
         var shop = new FormControl("shop", "receipt.shop", state, maxLength: 200, start: v.Shop).Hints("off");
         if (focus) shop.Autofocus();
         // the head as it is looked at most: Laden, Tag, Zeit, Summe; the rest folds away, open when one of its fields is wrong
-        var head = new Card("receipt.head",
+        var head = new Card("receipt.head", new El(Tag.Div,
             shop,
             new FieldPair(
                 new FormControl("day", "receipt.day", state, ControlKind.Date, start: v.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
                 new FormControl("time", "receipt.time", state, ControlKind.Time, start: v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "")),
-            new FormControl("total", "receipt.total", state, maxLength: 16, start: Number(v.Total, "0.00", mark)).Hint("receipt.total_hint"));
+            new FormControl("total", "receipt.total", state, maxLength: 16, start: Number(v.Total, "0.00", mark)).Hint("receipt.total_hint")).Class("stack"));
         var more = new List<IComponent>
         {
             new FieldPair(

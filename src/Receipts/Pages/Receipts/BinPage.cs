@@ -85,7 +85,8 @@ internal sealed class BinRows(ReadBin read, Zones zones, TimeProvider clock)
         IComponent shop = r.Shop.Length > 0 ? new Text(r.Shop) : new T("receipt.untitled");
         IComponent total = r.Total is { } t ? new Amount(t, r.Currency) : new Text("–");
         return new ListRow(new Lead("inbox"), shop, new Line(r, _today, deleted, left), total,
-            new PostButton($"/r/{r.Id:D}/restore", "bin.restore") { IconName = Ic.Refresh, Fields = [("to", "bin")] });
+            // a raised key that stands in the row: its icon alone, its words for a screen reader and as its tooltip
+            new PostButton($"/r/{r.Id:D}/restore", "bin.restore") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, IconOnly = true, Fields = [("to", "bin")] });
     }
 
     private sealed class Amount(decimal value, string currency) : IComponent
@@ -107,5 +108,5 @@ public sealed class EmptyBinPage(EmptyBin empty) : Page
     }
 
     public override void Define(PageBody page) =>
-        page.Title("bin.title").AddDialog(new Confirm("bin.empty_title", "bin.empty_question", null, null, "bin.empty_now", "/bin/empty", "/bin") { IconName = Ic.Trash });
+        page.Title("bin.title").AddDialog(new Confirm("bin.empty_title", "bin.empty_question", null, null, "bin.empty_confirm", "/bin/empty", "/bin") { IconName = Ic.Trash });
 }

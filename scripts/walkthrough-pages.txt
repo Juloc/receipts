@@ -66,6 +66,7 @@
 /r/00000000-0000-7000-8000-000000000199
 # the list with its filters and search (a filter without a hit), the receipt with a photo and a PDF (both tabs and the full view), a capture with two photos, the bin and the question before emptying it
 /?q=nothing-there
+/?q=Bakery
 /r/00000000-0000-7000-8000-000000000201
 /r/00000000-0000-7000-8000-000000000201?tab=bon
 /r/00000000-0000-7000-8000-000000000201/original

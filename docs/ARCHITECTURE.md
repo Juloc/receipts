@@ -273,8 +273,8 @@ All pages use base's parts (list as explorer, side panel, save bar, file drop). 
 | Von Hand | `/r/new` | The receipt's own form, empty, cursor in "Laden"; the receipt is made by the first "Speichern" (`CreateReceiptByHand`), never before. |
 | Original | `/r/{id}/original` | `DocView` in the whole window: close to the receipt, download of the original file. |
 | Page picture | `/r/{id}/page/{source}/{page}` | The guarded door of a page picture: own and shared receipts, never the bin, else "not found". |
-| Neu | `/capture/{id}` | Photo or file in one step: with script it is saved when chosen (without, "Hinzufügen" sends it); the strip with order and take out, then "Lesen". |
-| Papierkorb | `/bin` | The person's own deleted receipts: who deleted it and when, days left, "Zurückholen"; "Papierkorb leeren" asks once (`/bin/empty`) and removes rows and files at once. |
+| Neu | `/capture/{id}` | Photo or file in one step: with script it is saved when chosen (without, "Hinzufügen" sends it); the strip with order and take out, then "Lesen". When the only file was refused as the same, the upload door's "Datei gespeichert" is taken back. |
+| Papierkorb | `/bin` | The person's own deleted receipts: who deleted it and when, days left, "Zurückholen" (a raised icon key in the row; its words are its tooltip); "Papierkorb leeren" asks once (`/bin/empty`) and removes rows and files at once. |
 | Artikel | `/items` | Later: the person's items from confirmed receipts. |
 | Einstellungen | `/settings` | Base's settings. "Gelernt" and the inputs from Paperless come later, each with its own draft. |
 

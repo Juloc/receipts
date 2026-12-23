@@ -12,7 +12,7 @@ namespace Receipts.Receipts;
 /// </summary>
 [Budget(Calls = 2, Trips = 8)]
 [Page("/capture/{id:guid}", "receipts.write")]
-public sealed class CapturePage(ReadCapture read, EnsurePagePictures pictures) : Page
+public sealed class CapturePage(ReadCapture read, EnsurePagePictures pictures, AppId app) : Page
 {
     private CaptureView _v = null!;
     private bool _file;
@@ -25,6 +25,14 @@ public sealed class CapturePage(ReadCapture read, EnsurePagePictures pictures) :
         _file = c.Query("m") == "file";
         // a receipt that is no longer being read has nothing to capture: its page is the place
         if (_v.State != ReceiptStates.Reading) { c.Redirect("/r/" + _v.Id.ToString("D")); return; }
+        // base's upload door says "Datei gespeichert" for every file it stored; when the only one was refused as the same, that word is taken back: the cookie goes and the page is asked again without it
+        var hint = Cookies.HintName(app, c.Request.IsHttps);
+        if (_v.Sources.Count == 0 && _v.Strays.Count > 0 && c.Request.Cookies.TryGetValue(hint, out var said) && HintCookie.Decode(said)?.Key == "files.saved")
+        {
+            c.Request.HttpContext.Response.Cookies.Append(hint, "", Cookies.Options(c.Request, TimeSpan.Zero));
+            c.Redirect("/capture/" + _v.Id.ToString("D") + (_file ? "?m=file" : ""));
+            return;
+        }
         if (_v.Sources.Any(s => !_v.Pages.Any(p => p.Source == s.Id)) && await c.Run(pictures, _v.Id) is { Ok: true } made) _v = _v with { Pages = made.Value };
     }
 
@@ -65,7 +73,7 @@ public sealed class CapturePage(ReadCapture read, EnsurePagePictures pictures) :
         if (more) page.Add(new MainSide([new Card("capture.taken", new RowList(Enumerable.Range(0, v.Sources.Count).Select(Row).ToArray()))], [drop]));
         else page.Add(drop);
         if (v.Strays.Count > 0)
-            page.Add(new Notice("warn", v.Strays.Select(s => (IComponent)new El(Tag.P, new Say("capture.same_file", ("name", s.Name)), s.Other is { } other && other != v.Id ? new El(Tag.A, new T("capture.same_file_open")).Set(Attr.Href, $"/r/{other:D}") : new Text(""))).ToArray()));
+            page.Add(new Notice("warn", v.Strays.Select(s => (IComponent)new El(Tag.P, new Say("capture.same_file", ("name", s.Name)), new Text(" "), s.Other is { } other && other != v.Id ? new El(Tag.A, new T("capture.same_file_open")).Set(Attr.Href, $"/r/{other:D}") : new Text(""))).ToArray()));
         if (!more) return;
         page.Add(new Form($"/capture/{id}/done", new El(Tag.Div, new Button("capture.read")).Flag(Attr.Hidden)) { Id = "done-form" });
         page.Add(new ActionBar(null, null, new Button("capture.read", ButtonKind.Primary) { FormId = "done-form", IconName = Ic.Check }) { Pill = true });

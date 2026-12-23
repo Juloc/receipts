@@ -73,4 +73,39 @@ public partial class ReceiptPagesTests
         // a filter keeps the numbers of all of them
         Assert.Equal([3, 1, 0, 1], ChipCounts(await Html(kit, a, December + "&q=testladen&s=failed")));
     }
+
+    private static async Task<HttpResponseMessage> Upload(AppKit kit, Person who, Guid receipt, byte[] bytes)
+    {
+        var form = new MultipartFormDataContent { { new StringContent(await TokenOf(kit, who)), "_token" }, { new StringContent("receipt:" + receipt), "owner" }, { new StringContent("/capture/" + receipt), "return" } };
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new("application/pdf");
+        form.Add(file, "file", "beleg.pdf");
+        var request = kit.Get("/files/upload", who.Cookie);
+        request.Method = HttpMethod.Post;
+        request.Headers.Add("Origin", "http://localhost");
+        request.Content = form;
+        return await kit.Client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task The_only_file_refused_as_the_same_is_not_called_saved()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        await ReceiptWithOriginal(kit, a, PdfBytes);
+        var second = await Insert(kit, a, "", "2026-12-05", "reading");
+        var answer = await Upload(kit, a, second, PdfBytes);
+        Assert.Equal(HttpStatusCode.SeeOther, answer.StatusCode);
+        var hint = answer.Headers.GetValues("Set-Cookie").Single(c => c.Contains("_hint=")).Split(';')[0];
+
+        var request = kit.Get("/capture/" + second, a.Cookie);
+        request.Headers.Remove("Cookie");
+        request.Headers.Add("Cookie", kit.Get("/", a.Cookie).Headers.GetValues("Cookie").Single() + "; " + hint);
+        var first = await kit.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.SeeOther, first.StatusCode);
+        Assert.Contains(first.Headers.GetValues("Set-Cookie"), c => c.Contains("_hint=;"));
+        var page = await Html(kit, a, "/capture/" + second);
+        Assert.Contains("war schon auf einem Beleg", page);
+        Assert.DoesNotContain("Datei gespeichert", page);
+    }
 }

@@ -182,7 +182,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
             else if (_mayWrite) parts.Add(new El(Tag.Div, new Button("receipt.accept", ButtonKind.Outline) { FormId = FormId, Name = "act", Value = "accept" }));
         }
         if (_mayWrite) parts.Add(new El(Tag.P, new T("receipt.sums_saved")));
-        return new Card("receipt.sums", [.. parts]);
+        return new Card("receipt.sums", new El(Tag.Div, [.. parts]).Class("stack"));       // a card gives its parts no gap of their own
     }
 
     /// <summary>A sentence about what the AI did, with the day of it.</summary>

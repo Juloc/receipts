@@ -212,6 +212,7 @@ bin.on_by = {who}, am {date} gelöscht
 bin.left_one = noch 1 Tag
 bin.left_other = noch {n} Tage
 bin.empty_now = Papierkorb leeren
+bin.empty_confirm = Leeren
 bin.empty_title = Papierkorb leeren?
 bin.empty_question = Alle Belege darin gehen mit ihren Fotos endgültig weg.
 hint.bin_emptied = Der Papierkorb ist leer.

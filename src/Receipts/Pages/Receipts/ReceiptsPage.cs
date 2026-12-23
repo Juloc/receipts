@@ -61,16 +61,8 @@ public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider cl
 
     private const string PhotoForm = "new-photo", FileForm = "new-file";
 
-    /// <summary>Nothing yet: the first step is "Foto" (primary) and "Von Hand" (PAGES.md), in the empty state itself, so a phone does not need the three dots; a person who may only read has none.</summary>
-    private IComponent Empty()
-    {
-        if (!_canWrite) return new EmptyState(Ic.Inbox, "receipts.empty", "receipts.empty_read_only");
-        return new El(Tag.Div,
-            new EmptyState(Ic.Inbox, "receipts.empty", "receipts.empty_text"),
-            new El(Tag.Div,
-                new PostButton("/new/upload", "receipts.photo") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Image, Fields = [("m", "photo")] },
-                new LinkButton("/r/new", "receipts.by_hand", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster"));
-    }
+    /// <summary>Nothing yet: the words only; the keys are the bar's.</summary>
+    private IComponent Empty() => new EmptyState(Ic.Inbox, "receipts.empty", _canWrite ? "receipts.empty_text" : "receipts.empty_read_only");
 }
 
 /// <summary>What the list and the part with its earlier days share: the month, the state and the search of the address, the rows, and how a day is written.</summary>

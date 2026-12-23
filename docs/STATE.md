@@ -18,6 +18,7 @@
 - **AI tools** (22 Dec; called through the real tool door in the running app: list, search, create, change, confirm, undo in the right order, refusals): read, search, create, change, confirm, accept, reread, undo, delete (bin 30 days), restore, learned things; migration 004; notice and "Rückgängig" on the receipt page; off until the person switches it on (ARCHITECTURE 6a). Tested through the tool door with an access token; the two dangerous tools' effect through the service runner (no hub in the tests). Not looked at in the running app; `review-light` still to do.
 
 - **The new pages** (22 Dec, branch `pages`): list with reasons, receipt with `DocView` and `LineEditor`, original in the whole window, capture in one step, bin page; a delete goes to the bin with Undo; page pictures in `receipt_pages`. Not looked at with real uploads.
+- **Round 2** (23 Dec, branch `pages`): the ten points of the spec's round 2 (tabs keep what is typed, no form while reading, empty captures hidden, "Von Hand" without a question, search through all months with counts, folded head, payment read, smaller fixes). Waiting for base: the photo strip and the line editor's column choice; a public icon-only-on-a-phone key for a list row (the bin's "Zurückholen" is an icon at every width).
 - **Limits of base 2.0.1-dev.69:** the inline original is at most 70% of the window high (`base/src/Base.Ui/Components/DocView/DocView.css:14`); the Gallery has no actions, so the capture strip uses list rows with a small picture.
 
 ## Branches
