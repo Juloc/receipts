@@ -146,6 +146,27 @@ public partial class ReceiptPagesTests
         Assert.Equal(1, await Scalar<long>(kit, "select count(*) from receipts where id = $1 and deleted_at is null and deleted_by is null", id));
     }
 
+    [GeneratedRegex("data-part=\"([^\"]+)\"")]
+    private static partial Regex PartAddress();
+
+    /// <summary>The list and the bin scroll on: the part behind the first rows gives the others, each once, and only the person's own.</summary>
+    [Theory]
+    [InlineData("/?kind=month&day=2026-12-01", false)]
+    [InlineData("/bin", true)]
+    public async Task The_rows_after_the_first_page_come_through_the_part_and_only_the_persons_own(string page, bool binned)
+    {
+        var (kit, a, b) = await StartAsync();
+        await using var cleanup = kit;
+        await Exec(kit, "insert into receipts (id, user_id, state, shop_text, sort_day, source, created_at, updated_at, deleted_at) select gen_random_uuid(), $1, 'to_check', 'Testladen ' || lpad(n::text, 3, '0') || '.', date '2026-12-01' + n % 28, 'manual', now(), now(), case when $2 then now() - n * interval '1 minute' end from generate_series(1, 70) n", a.Id, binned);
+
+        var first = await Html(kit, a, page);
+        var part = WebUtility.HtmlDecode(PartAddress().Match(first).Groups[1].Value);
+        Assert.NotEmpty(part);
+        var rest = await Html(kit, a, part);
+        for (var n = 1; n <= 70; n++) Assert.True(first.Contains($"Testladen {n:000}.") ^ rest.Contains($"Testladen {n:000}."), $"row {n}");
+        Assert.DoesNotContain("Testladen ", await Html(kit, b, part));
+    }
+
     [Fact]
     public async Task Emptying_the_bin_asks_first_and_removes_rows_and_files_of_the_person_only()
     {

@@ -5,24 +5,61 @@ using Base.Ui;
 namespace Receipts.Receipts;
 
 /// <summary>
-/// The bin: the person's own deleted receipts, the newest deletion first, each with its shop, day, who deleted it and when, the days left and the total, and "Zurückholen". "Papierkorb leeren" (in the bar's menu) asks once. A receipt in the bin has no page
+/// The bin: the person's own deleted receipts, the newest deletion first, each with its shop, day, who deleted it and when, the days left and the total, and "Zurückholen". It scrolls on without an end key (<see cref="BinMorePart"/>). "Papierkorb leeren" (in the bar's menu) asks once. A receipt in the bin has no page
 /// of its own, so a row is no link.
 /// </summary>
 [Page("/bin", "receipts.write")]
 public sealed class BinPage(ReadBin read, Zones zones, TimeProvider clock) : Page
 {
+    private readonly BinRows _rows = new(read, zones, clock);
+
+    public override ValueTask Load(PageContext c) => _rows.ReadAsync(c);
+
+    public override void Define(PageBody page)
+    {
+        page.Title("bin.title").Back("/");
+        if (_rows.Empty) { page.Add(new EmptyState(Ic.Trash, "bin.empty", "bin.empty_text")); return; }
+        page.Add(new Card(null, new El(Tag.Ul, _rows.Rows()).Class("list").Set(Attr.Id, BinRows.ListId), _rows.Next()) { Flush = true });
+        page.Add(new El(Tag.P, new T("bin.keeps")));
+        page.Add(new ActionBar(null, null, new LinkButton("/bin/empty", "bin.empty_now", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true });
+    }
+}
+
+/// <summary>The next rows of the bin, for its script while it scrolls: the same guard, the same rows.</summary>
+[Part("/bin/more", "receipts.write")]
+public sealed class BinMorePart(ReadBin read, Zones zones, TimeProvider clock) : Part
+{
+    private readonly BinRows _rows = new(read, zones, clock);
+
+    public override string? TitleKey => "bin.title";
+
+    public override ValueTask Load(PageContext c) => _rows.ReadAsync(c);
+
+    public override IComponent Define() => new El(Tag.Ul, [.. _rows.Rows(), _rows.Next()]).Class("list");
+}
+
+/// <summary>What the bin and the part with its next rows share: the rows after the cursor of the address, and how one is written.</summary>
+internal sealed class BinRows(ReadBin read, Zones zones, TimeProvider clock)
+{
+    public const string ListId = "bin-list";
+
     private BinList _list = new(new Page<BinRow>([], null));
     private DateOnly _today;
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
 
-    public override async ValueTask Load(PageContext c)
+    public bool Empty => _list.Rows.Items.Count == 0;
+
+    public async ValueTask ReadAsync(PageContext c)
     {
         _zone = zones.For(c.Caller);
         _today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _zone).DateTime);
         var result = await c.Run(read, c.Query("after") ?? "");
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _list = result.Value;
+        if (result.Ok) _list = result.Value; else c.Fail(result.Error!);
     }
+
+    public IComponent[] Rows() => [.. _list.Rows.Items.Select(Row)];
+
+    public IComponent Next() => _list.Rows.Next is { } next ? new Pager("/bin?after=" + next) { Part = "/bin/more?after=" + next, Into = ListId } : new Pager(null);
 
     /// <summary>The second line: the day, who deleted it and when, and the days left.</summary>
     private sealed class Line(BinRow row, DateOnly today, DateOnly deleted, int left) : IComponent
@@ -56,16 +93,6 @@ public sealed class BinPage(ReadBin read, Zones zones, TimeProvider clock) : Pag
     private sealed class Amount(decimal value, string currency) : IComponent
     {
         public void Write(ref Html h) => Money.Write(ref h, value, currency);
-    }
-
-    public override void Define(PageBody page)
-    {
-        page.Title("bin.title").Back("/");
-        if (_list.Rows.Items.Count == 0) { page.Add(new EmptyState(Ic.Trash, "bin.empty", "bin.empty_text")); return; }
-        page.Add(new Card(null, new RowList(_list.Rows.Items.Select(Row).ToArray())) { Flush = true });
-        page.Add(new El(Tag.P, new T("bin.keeps")));
-        page.Add(new Pager(_list.Rows.Next is { } next ? "/bin?after=" + next : null));
-        page.Add(new ActionBar(null, null, new LinkButton("/bin/empty", "bin.empty_now", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true });
     }
 }
 
