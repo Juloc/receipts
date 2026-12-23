@@ -20,7 +20,10 @@ public sealed record ReceiptsQuery(string? Month = null, string? State = null, s
 /// <summary>One row of the list; <paramref name="Unfinished"/> is a capture with originals whose "Lesen" was never pressed. <paramref name="DaySum"/> is the sum of the totals of the same day and currency among the receipts that match the filter (the band of the day shows it).</summary>
 public sealed record ReceiptListRow(Guid Id, string Shop, DateOnly? Day, DateOnly SortDay, decimal? Total, string Currency, int LineCount, string State, bool Shared, decimal? DaySum, string? Reason = null, bool Unfinished = false);
 
-public sealed record ReceiptList(Page<ReceiptListRow> Rows);
+/// <summary>How many receipts of the month (or of the search) stand behind each chip.</summary>
+public sealed record ReceiptCounts(int All, int ToCheck, int Reading, int Failed);
+
+public sealed record ReceiptList(Page<ReceiptListRow> Rows, ReceiptCounts Counts);
 
 public sealed record ReceiptLineRow(int Position, string Kind, string Name, decimal Quantity, string? Unit, decimal? UnitPrice, decimal Amount, string Origin);
 

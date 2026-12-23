@@ -7,7 +7,7 @@ namespace Receipts.Receipts;
 
 /// <summary>
 /// Belege A: the receipts by day. A search, the month stepper and the state chips make the address (so a reload shows the same); the receipts of the person (their own and the shared ones) stand in cards by day, each day with its sum, newest
-/// day first. One service call, one trip (the day sums come with the rows). The month scrolls on without an end key: the earlier days come through <see cref="ReceiptsMorePart"/>, without script by a link. A row opens the receipt; a waiting one says why in its second line. "Von Hand" starts an empty one, "Papierkorb" leads to the bin.
+/// day first. One service call, one trip (the day sums come with the rows, the counts of the chips in the same batch). With a search text all months are looked through and the stepper is not shown. The month scrolls on without an end key: the earlier days come through <see cref="ReceiptsMorePart"/>, without script by a link. A row opens the receipt; a waiting one says why in its second line. "Von Hand" starts an empty one, "Papierkorb" leads to the bin.
 /// </summary>
 [Page("/", "receipts.read")]
 public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider clock) : Page
@@ -30,15 +30,17 @@ public sealed class ReceiptsPage(ReadReceipts read, Zones zones, TimeProvider cl
         if (state != "all") keep.Add(("s", state));
         var stepKeep = new List<(string, string)>();
         if (state != "all") stepKeep.Add(("s", state));
-        if (query.Length > 0) stepKeep.Add(("q", query));
-        page.Add(new El(Tag.Div,
-            new Toolbar("receipts.search", "/") { SearchValue = query, SearchPlaceholderKey = "receipts.search_hint", Keep = keep },
-            new PeriodStepper("/", month) { Kinds = ReceiptDays.MonthOnly, Keep = stepKeep, LabelKey = "receipts.month" }).Class("cluster"));
+        // on a phone the search stands in the page; a search looks through all months, so then there is no month to step through
+        page.SearchInPage();
+        var search = new Toolbar("receipts.search", "/") { SearchValue = query, SearchPlaceholderKey = "receipts.search_hint", Keep = keep };
+        page.Add(query.Length > 0 ? new El(Tag.Div, search).Class("cluster")
+            : new El(Tag.Div, search, new PeriodStepper("/", month) { Kinds = ReceiptDays.MonthOnly, Keep = stepKeep, LabelKey = "receipts.month" }).Class("cluster"));
+        var counts = _days.Counts;
         page.Add(new Chips("receipts.filter",
-            new Chip(_days.Address("/", "all"), "receipts.filter_all", On: state == "all"),
-            new Chip(_days.Address("/", ReceiptStates.ToCheck), "receipts.filter_to_check", On: state == ReceiptStates.ToCheck),
-            new Chip(_days.Address("/", ReceiptStates.Reading), "receipts.filter_reading", On: state == ReceiptStates.Reading),
-            new Chip(_days.Address("/", ReceiptStates.Failed), "receipts.filter_failed", On: state == ReceiptStates.Failed)));
+            new Chip(_days.Address("/", "all"), "receipts.filter_all", On: state == "all", Count: counts.All),
+            new Chip(_days.Address("/", ReceiptStates.ToCheck), "receipts.filter_to_check", On: state == ReceiptStates.ToCheck, Count: counts.ToCheck),
+            new Chip(_days.Address("/", ReceiptStates.Reading), "receipts.filter_reading", On: state == ReceiptStates.Reading, Count: counts.Reading),
+            new Chip(_days.Address("/", ReceiptStates.Failed), "receipts.filter_failed", On: state == ReceiptStates.Failed, Count: counts.Failed)));
 
         page.Add(_days.List(fragment: false, state != "all" || query.Length > 0
             ? new EmptyState(Ic.Search, "receipts.none_title", "receipts.none_text", "/", "receipts.reset", Ic.X)
@@ -77,8 +79,9 @@ internal sealed class ReceiptDays
     public static readonly PeriodKind[] MonthOnly = [PeriodKind.Month];
 
     private readonly DateOnly _today;
-    private ReceiptList _list = new(new Page<ReceiptListRow>([], null));
+    private ReceiptList _list = new(new Page<ReceiptListRow>([], null), new ReceiptCounts(0, 0, 0, 0));
 
+    public ReceiptCounts Counts => _list.Counts;
     public Period Month { get; }
     public string State { get; }
     public string Query { get; }
