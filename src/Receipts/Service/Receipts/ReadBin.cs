@@ -23,10 +23,11 @@ public sealed class ReadBin(TimeProvider clock) : Service<string, BinList>
             at = new DateTimeOffset(ticks, TimeSpan.Zero);
             first = false;
         }
-        var rows = await c.Sql.QueryAsync("""
+        var rows = await c.Sql.QueryAsync($"""
             select r.id, coalesce(s.name, r.shop_text, ''), r.day, r.total, r.currency, r.deleted_at, r.deleted_by, u.name
             from receipts r left join shops s on s.id = r.shop_id join users u on u.id = r.user_id
-            where r.user_id = $1 and r.deleted_at is not null and r.deleted_at > $2 and ($3::boolean or r.deleted_at < $4 or (r.deleted_at = $4 and r.id > $5::uuid))
+            where r.user_id = $1 and r.deleted_at is not null and r.deleted_at > $2 and not {ReceiptStore.EmptyCaptureSql}
+              and ($3::boolean or r.deleted_at < $4 or (r.deleted_at = $4 and r.id > $5::uuid))
             order by r.deleted_at desc, r.id limit $6
             """, static r => new BinRow(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2), r.IsDBNull(3) ? null : r.GetDecimal(3), r.GetString(4).Trim(),
                 r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetString(7)), c.Ct, c.UserId, clock.GetUtcNow() - Bin.Keep, first, at, after, MaxRows + 1);

@@ -15,6 +15,14 @@ internal sealed record LockedReceipt(Guid Owner, int Version, string State, deci
 /// </summary>
 internal static class ReceiptStore
 {
+    /// <summary>
+    /// An empty capture, as a condition on the receipt <c>r</c>: "Foto" or "Datei" was pressed and nothing came of it (no original, no reading asked for, nothing typed). No list and no count shows it, and the upkeep removes it after a day.
+    /// </summary>
+    public const string EmptyCaptureSql = """
+        (r.state = 'reading' and not r.read_due and r.total is null and not exists (select 1 from receipt_sources es where es.receipt_id = r.id and es.user_id = r.user_id)
+          and not exists (select 1 from receipt_lines el where el.receipt_id = r.id and el.user_id = r.user_id))
+        """;
+
     /// <summary>The owner of a receipt the caller may change: their own, or one shared with them with the right to write. Null: no such receipt for them (it may exist for somebody else).</summary>
     public static async ValueTask<Guid?> WritableOwnerAsync(SqlTx tx, Guid receipt, Guid caller, CancellationToken ct)
     {

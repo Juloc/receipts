@@ -10,11 +10,12 @@ internal sealed record AiListFilter(DateOnly? From = null, DateOnly? To = null, 
 internal static class AiList
 {
     // $1 person, $2/$3 first and last day or null, $4 states or null, $5 search patterns or null (each must be in the shop or in a line), $6/$7 cursor, $8 first page, $9 limit
-    private const string Sql = """
+    private const string Sql = $"""
         select r.id, r.version, r.state, to_char(r.day, 'YYYY-MM-DD'), to_char(r.time, 'HH24:MI'), coalesce(s.name, r.shop_text, ''), r.total::text, r.currency, r.reasons,
                (select count(*) from receipt_lines l where l.receipt_id = r.id and l.user_id = r.user_id), r.sort_day
         from receipts r left join shops s on s.id = r.shop_id
-        where r.user_id = $1 and r.deleted_at is null and ($2::date is null or r.sort_day >= $2) and ($3::date is null or r.sort_day <= $3) and ($4::text[] is null or r.state = any($4))
+        where r.user_id = $1 and r.deleted_at is null and not {ReceiptStore.EmptyCaptureSql}
+          and ($2::date is null or r.sort_day >= $2) and ($3::date is null or r.sort_day <= $3) and ($4::text[] is null or r.state = any($4))
           and ($5::text[] is null or not exists (select 1 from unnest($5) w where not (coalesce(s.name, r.shop_text, '') ilike w escape '\'
                  or exists (select 1 from receipt_lines l where l.receipt_id = r.id and l.user_id = r.user_id and l.name ilike w escape '\'))))
           and ($8::boolean or r.sort_day < $6::date or (r.sort_day = $6::date and r.id > $7::uuid))

@@ -31,6 +31,7 @@ receipts.new_confirm = Make it
 state.to_check = To check
 state.reading = Being read
 state.confirmed = Confirmed
+state.unfinished = Not finished yet
 state.failed = Failed
 
 # the receipt (Beleg A)

@@ -18,6 +18,8 @@ from receipts r, (values
   (3, 'deposit', 'Bottle deposit', 1::numeric, 0.25::numeric, 0.25::numeric),
   (4, 'deposit_return', 'Bottles returned', 3::numeric, 0.25::numeric, -0.75::numeric)) as p(pos, kind, name, qty, unit, amount)
 where r.state in ('to_check', 'confirmed');
+-- one of them is waiting for its reading (a capture without originals that nobody asked to read is in no list)
+update receipts set read_due = true where id = '00000000-0000-7000-8000-000000000110';
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'ines', '', '', true, array['member'], 'active'),

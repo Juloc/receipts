@@ -32,6 +32,7 @@ state.to_check = Zu prüfen
 state.reading = Wird gelesen
 state.confirmed = Bestätigt
 state.failed = Fehler
+state.unfinished = Noch nicht fertig
 
 # der Beleg (Beleg A)
 receipt.untitled = Beleg ohne Laden

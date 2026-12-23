@@ -113,15 +113,16 @@ internal sealed class ReceiptDays
         new DayList<ReceiptListRow>(_list.Rows.Items, static r => r.SortDay, "receipts.list", static (ref Html h, ReceiptListRow r) => { if (r.Shop.Length > 0) h.Text(r.Shop); else h.T("receipts.no_shop"); })
         {
             Today = _today,
-            Link = static (ref Html h, ReceiptListRow r) => h.SetUrl(Attr.Href, "/r/", r.Id),
-            Lead = static (ref Html h, ReceiptListRow r) => new Avatar { IconName = ReceiptWords.RowIcon(r.State), Cat = (r.Shop.Length == 0 ? 9 : r.Shop[0] % 9), Square = false }.Write(ref h),
+            // a capture that is not finished is filled further on its own page (a shared one only its owner can finish)
+            Link = static (ref Html h, ReceiptListRow r) => h.SetUrl(Attr.Href, r.Unfinished && !r.Shared ? "/capture/" : "/r/", r.Id),
+            Lead = static (ref Html h, ReceiptListRow r) => new Avatar { IconName = r.Unfinished ? Ic.Image : ReceiptWords.RowIcon(r.State), Cat = (r.Shop.Length == 0 ? 9 : r.Shop[0] % 9), Square = false }.Write(ref h),
             Sub = static (ref Html h, ReceiptListRow r) =>
             {
                 // a receipt that waits says why, in words, in place of the number of its lines
                 var lines = r.Reason is null && r.LineCount > 0;
                 if (lines) { h.T(ReceiptWords.Lines(r.LineCount), ("n", r.LineCount)); h.Text(r.Shared ? " · " : " "); }
                 if (r.Shared) { h.T("receipts.shared"); h.Text(" "); }
-                Badge.Write(ref h, ReceiptWords.State(r.State), ReceiptWords.BadgeKind(r.State));
+                if (r.Unfinished) Badge.Write(ref h, "state.unfinished", "warn"); else Badge.Write(ref h, ReceiptWords.State(r.State), ReceiptWords.BadgeKind(r.State));
                 if (r.Reason is { } reason) { h.Text(" "); h.TryT("reason." + reason); }
             },
             Amount = static (ref Html h, ReceiptListRow r) => { if (r.Total is { } t) Money.Write(ref h, t, r.Currency); else h.Text("–"); },

@@ -17,8 +17,8 @@ public static class ReceiptStates
 /// <param name="Limit">How many receipts at most; kept between 1 and 50.</param>
 public sealed record ReceiptsQuery(string? Month = null, string? State = null, string? Search = null, string? After = null, int Limit = 50);
 
-/// <summary>One row of the list. <paramref name="DaySum"/> is the sum of the totals of the same day and currency among the receipts that match the filter (the band of the day shows it).</summary>
-public sealed record ReceiptListRow(Guid Id, string Shop, DateOnly? Day, DateOnly SortDay, decimal? Total, string Currency, int LineCount, string State, bool Shared, decimal? DaySum, string? Reason = null);
+/// <summary>One row of the list; <paramref name="Unfinished"/> is a capture with originals whose "Lesen" was never pressed. <paramref name="DaySum"/> is the sum of the totals of the same day and currency among the receipts that match the filter (the band of the day shows it).</summary>
+public sealed record ReceiptListRow(Guid Id, string Shop, DateOnly? Day, DateOnly SortDay, decimal? Total, string Currency, int LineCount, string State, bool Shared, decimal? DaySum, string? Reason = null, bool Unfinished = false);
 
 public sealed record ReceiptList(Page<ReceiptListRow> Rows);
 
