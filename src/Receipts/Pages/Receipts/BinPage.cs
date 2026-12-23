@@ -19,7 +19,7 @@ public sealed class BinPage(ReadBin read, Zones zones, TimeProvider clock) : Pag
     {
         page.Title("bin.title").Back("/");
         if (_rows.Empty) { page.Add(new EmptyState(Ic.Trash, "bin.empty", "bin.empty_text")); return; }
-        page.Add(new Card(null, new El(Tag.Ul, _rows.Rows()).Class("list").Set(Attr.Id, BinRows.ListId), _rows.Next()) { Flush = true });
+        page.Add(new Card(null, new RowList(_rows.Rows()), _rows.Next()) { Flush = true });       // the next rows go into the list right before the pager
         page.Add(new El(Tag.P, new T("bin.keeps")));
         page.Add(new ActionBar(null, null, new LinkButton("/bin/empty", "bin.empty_now", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true });
     }
@@ -35,14 +35,12 @@ public sealed class BinMorePart(ReadBin read, Zones zones, TimeProvider clock) :
 
     public override ValueTask Load(PageContext c) => _rows.ReadAsync(c);
 
-    public override IComponent Define() => new El(Tag.Ul, [.. _rows.Rows(), _rows.Next()]).Class("list");
+    public override IComponent Define() => new El(Tag.Ul, [.. _rows.Rows(), _rows.Next()]);       // only what is in it is added to the list
 }
 
 /// <summary>What the bin and the part with its next rows share: the rows after the cursor of the address, and how one is written.</summary>
 internal sealed class BinRows(ReadBin read, Zones zones, TimeProvider clock)
 {
-    public const string ListId = "bin-list";
-
     private BinList _list = new(new Page<BinRow>([], null));
     private DateOnly _today;
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
@@ -59,7 +57,7 @@ internal sealed class BinRows(ReadBin read, Zones zones, TimeProvider clock)
 
     public IComponent[] Rows() => [.. _list.Rows.Items.Select(Row)];
 
-    public IComponent Next() => _list.Rows.Next is { } next ? new Pager("/bin?after=" + next) { Part = "/bin/more?after=" + next, Into = ListId } : new Pager(null);
+    public IComponent Next() => _list.Rows.Next is { } next ? new Pager("/bin?after=" + next) { Part = "/bin/more?after=" + next } : new Pager(null);
 
     /// <summary>The second line: the day, who deleted it and when, and the days left.</summary>
     private sealed class Line(BinRow row, DateOnly today, DateOnly deleted, int left) : IComponent
