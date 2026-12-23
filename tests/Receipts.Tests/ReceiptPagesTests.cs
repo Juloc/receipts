@@ -44,7 +44,7 @@ public partial class ReceiptPagesTests
 
     private static async Task<Guid> MakeReceipt(AppKit kit, Person who)
     {
-        var made = await Post(kit, who, "/r/new", []);
+        var made = await Post(kit, who, "/r/new", new() { ["kind"] = "receipt", ["currency"] = "EUR" });
         Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
         return Guid.Parse(made.Headers.Location!.OriginalString["/r/".Length..]);
     }
@@ -236,5 +236,33 @@ public partial class ReceiptPagesTests
         cmd.Parameters.Add(new NpgsqlParameter { Value = id });
         Assert.Equal(0L, await cmd.ExecuteScalarAsync());
         Assert.Equal("reading", await StateOf(kit, id));
+    }
+
+    [Fact]
+    public async Task By_hand_stores_nothing_before_the_save()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var page = await (await kit.Client.SendAsync(kit.Get("/r/new", a.Cookie))).Content.ReadAsStringAsync();
+        Assert.Contains("receipt-form", page);
+        Assert.Contains("autofocus", page);
+        var count = async () =>
+        {
+            await using var cmd = kit.Data.CreateCommand("select count(*) from receipts");
+            return (long)(await cmd.ExecuteScalarAsync())!;
+        };
+        Assert.Equal(0, await count());
+
+        var wrong = await Post(kit, a, "/r/new", Form(0, "abc", "2,00"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrong.StatusCode);
+        Assert.Equal(0, await count());
+
+        var saved = await Post(kit, a, "/r/new", Form(0, "2,00", "2,00"));
+        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
+        var id = Guid.Parse(saved.Headers.Location!.OriginalString["/r/".Length..]);
+        Assert.Equal(1, await count());
+        await using var line = kit.Data.CreateCommand("select r.shop_text || '|' || l.name || '|' || l.origin from receipts r join receipt_lines l on l.receipt_id = r.id where r.id = $1");
+        line.Parameters.Add(new NpgsqlParameter { Value = id });
+        Assert.Equal("Frischmarkt Süd|Vollmilch|person", await line.ExecuteScalarAsync());
     }
 }

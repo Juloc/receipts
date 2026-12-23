@@ -20,7 +20,7 @@ namespace Receipts.Receipts;
 [Page("/r/{id:guid}", "receipts.read", MaxBody = 512 * 1024)]
 public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, SaveReceipt save, AcceptDifference accept, ConfirmReceipt confirm, UndoShownAiChange undo, RereadOwnReceipt reread, DeleteReceipt delete) : Page
 {
-    private const string FormId = "receipt-form";
+    private const string FormId = ReceiptForm.Id;
 
     private ReceiptView _v = null!;
     private string _tab = "pos";
@@ -39,19 +39,6 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
     // ---- the post: a step of its own (delete, read again, take back), or save and then (when asked) accept the difference or confirm ----
 
     private static string Field(FormData form, string name) => form.Get(name);
-
-    /// <summary>The columns of the line editor, in the order the editor posts them.</summary>
-    private static readonly LineColumn[] Columns =
-    [
-        new("name", "receipt.line_name", LineKind.Text, ReceiptInput.MaxName, Wide: true),
-        new("kind", "receipt.line_kind", LineKind.Choice, Options: [new("item", "receipt.line_item"), new("discount", "receipt.line_discount"), new("deposit", "receipt.line_deposit"), new("deposit_return", "receipt.line_deposit_return")]),
-        new("qty", "receipt.line_qty", LineKind.Number, 12, Start: "1"),
-        new("unit", "receipt.line_unit", LineKind.Money, 14),
-        new("amount", "receipt.line_amount", LineKind.Money, 16),
-    ];
-
-    private static List<LineInput> ReadLines(FormData form) =>
-        [.. LineEditor.Read(form, "l", Columns, ReceiptInput.MaxLines).Select(e => new LineInput(e.Index, e.Values[1], e.Values[0], e.Values[2], e.Values[3], e.Values[4]))];
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -82,7 +69,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
         // a browser posts the whole form: the head and the lines are saved first, and the step (accept, confirm) works on what was saved. A post of the version alone takes the step on the receipt as it is.
         if (form.GetAll("shop").Count > 0)
         {
-            var saved = await c.Run(save, new SaveReceiptInput(id, version, Field(form, "shop"), Field(form, "day"), Field(form, "time"), Field(form, "kind"), Field(form, "payment"), Field(form, "currency"), Field(form, "total"), ReadLines(form)));
+            var saved = await c.Run(save, ReceiptForm.Read(id, version, form));
             if (!saved.Ok) return Answer(saved.Error!);
             _formVersion = version = saved.Value;
         }
@@ -126,68 +113,21 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
         public void Write(ref Html h) => Money.Write(ref h, value, currency);
     }
 
-    /// <summary>A part that needs the language of the page while it is written (the decimal mark of an input, the words of a plain attribute).</summary>
-    private sealed class Localised(Func<FormatSpec, TextSet, IComponent> make) : IComponent
-    {
-        public void Write(ref Html h) => make(h.Texts.Format, h.Texts).Write(ref h);
-    }
-
     private static string Words(TextSet texts, string key) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.Get(key)));
-
-    private static string Number(decimal? value, string pattern, string mark) => value is { } v ? v.ToString(pattern, CultureInfo.InvariantCulture).Replace(".", mark) : "";
-
-    /// <summary>When and by whom: the moment, then the person's name, or "KI" or "Erkennung".</summary>
-    private sealed class Who(Stamp stamp) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Stamp(stamp.At);
-            if (stamp.By == "ai") { h.Text(" · "); h.T("who.ai"); }
-            else if (stamp.By == "reading") { h.Text(" · "); h.T("who.reading"); }
-            else if (stamp.By == "person" && stamp.Name is { Length: > 0 } name) { h.Text(" · "); h.Text(name); }
-        }
-    }
-
-    private IComponent History() => new Facts(("receipt.created", new Who(_v.Created)), ("receipt.changed_last", new Who(_v.Changed)));
 
     private IComponent EditForm()
     {
         var v = _v;
-        var fields = new Localised((format, _) =>
-        {
-            var mark = format.Decimal;
-            var head = new Card("receipt.head",
-                new FormControl("shop", "receipt.shop", Form, maxLength: 200, start: v.Shop).Hints("off"),
-                new FieldPair(
-                    new FormControl("day", "receipt.day", Form, ControlKind.Date, start: v.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
-                    new FormControl("time", "receipt.time", Form, ControlKind.Time, start: v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "")),
-                new FieldPair(
-                    new FormSelect("payment", "receipt.payment", Form, [new("", "receipt.payment_none"), new("card", "receipt.payment_card"), new("cash", "receipt.payment_cash"), new("other", "receipt.payment_other")], v.Payment),
-                    new FormSelect("kind", "receipt.kind", Form, [new("receipt", "receipt.kind_receipt"), new("invoice", "receipt.kind_invoice"), new("order", "receipt.kind_order")], v.Kind)),
-                new FieldPair(
-                    new FormControl("total", "receipt.total", Form, maxLength: 16, start: Number(v.Total, "0.00", mark)).Hint("receipt.total_hint"),
-                    new FormControl("currency", "receipt.currency", Form, maxLength: 3, start: v.Currency)),
-                History());
-
-            var rows = v.Lines.Select(l => new[] { l.Name, l.Kind, Number(l.Quantity, "0.####", mark), Number(l.UnitPrice, "0.####", mark), Number(l.Amount, "0.00", mark) }).ToList();
-            Span<char> sum = stackalloc char[Format.BufferSize];
-            var lines = new LineEditor("l", "receipt.lines", Form, Columns, rows, ReceiptInput.MaxLines)
-            {
-                SumColumn = "amount", SumText = new string(sum[..Format.Number(sum, (double)v.Sums.LineTotal, 2, format)]), SumSuffix = ReceiptWords.Sign(v.Currency),
-            };
-            return new El(Tag.Div, head, new Card("receipt.lines", lines)).Class("stack");
-        });
-
         return new Form("/r/" + v.Id.ToString("D"), new HiddenField("version", (_formVersion ?? v.Version).ToString(CultureInfo.InvariantCulture)),
             // the first button of the form is what Enter sends: a save, never a step of its own
             new El(Tag.Div, new Button("common.save") { Name = "act", Value = "save" }).Flag(Attr.Hidden),
-            new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), fields) { Id = FormId };
+            new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), ReceiptForm.Fields(Form, v)) { Id = ReceiptForm.Id };
     }
 
     private IComponent ReadOnly()
     {
         var v = _v;
-        var facts = new Facts(("receipt.shop", new Text(v.Shop)), ("receipt.total", v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")), ("receipt.created", new Who(v.Created)), ("receipt.changed_last", new Who(v.Changed)));
+        var facts = new Facts(("receipt.shop", new Text(v.Shop)), ("receipt.total", v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")), ("receipt.created", new ReceiptForm.Who(v.Created)), ("receipt.changed_last", new ReceiptForm.Who(v.Changed)));
         var lines = v.Lines.Select(l => new ValueLine(new Text(l.Name), new MoneyText(l.Amount, v.Currency))).ToArray();
         return new El(Tag.Div, new Card("receipt.head", facts), new Card("receipt.lines", new ValuesBox(lines))).Class("stack");
     }

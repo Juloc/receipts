@@ -23,7 +23,7 @@ The person's receipts, own and shared, newest first.
 - **Row:** shop (or "Unbekannter Laden"), day, total; second line: number of items, state tag, "geteilt" or the sharer's name, the booking mark (later).
 - **State chips** above: Alle · Zu prüfen (with a count) · Wird gelesen · Fehler. "Zu prüfen" is the place the person works through.
 - **Search** by shop and item; a **period** step (month).
-- **Bar:** "Foto" (primary), "Datei", "Von Hand". On a phone the frame shows "Foto" as the icon beside the title and the other two behind the three dots; the empty list offers "Foto" and "Von Hand" itself.
+- **Bar:** "Foto" (primary), "Datei", "Von Hand". On a phone the frame shows "Foto" as the icon beside the title and the other two behind the three dots; "Von Hand" opens the empty form and stores nothing before "Speichern"; the empty list has no keys of its own.
 - **Drafts:** A · rows by day (Heute, Gestern, with the day's sum), B · a plain explorer table with a side panel showing the receipt, C · tiles with a small picture of the receipt.
 
 ### Beleg (`/r/{id}`)
