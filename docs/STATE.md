@@ -1,6 +1,6 @@
 # receipts (Belege): state
 
-**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.69** on `dev`. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
+**Working on the dev VM since 2026-12-13 evening.** Base **2.0.1-dev.75** on `dev`. Locally only the build and the tests of what changed, through devq; the full tests run on GitHub before a merge into `dev` (a pull request into `dev` starts the workflow `build`; the repository is public, the owner's decision of 2026-12-13). A missing base part is built in base on its own branch (core rule C-14). Paths in docs are written as `~/projects/...`.
 
 ## Done
 

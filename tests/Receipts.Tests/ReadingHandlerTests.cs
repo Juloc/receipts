@@ -29,6 +29,9 @@ public partial class ReceiptPagesTests
             during?.Invoke();
             return Task.FromResult(next(Calls++));
         }
+
+        // the app reads whole originals only
+        public Task<Result<OcrPage>> ReadPageAsync(string path, string mediaType, int page, int maxPages, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class Logs : ILogger<ReadReceiptHandler>
