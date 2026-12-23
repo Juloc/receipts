@@ -21,10 +21,11 @@ public sealed record VatRow(char? Letter, decimal Rate, decimal Net, decimal Tax
 /// <param name="Unclassified">The numbers of the lines inside the item block that no rule could place.</param>
 /// <param name="DigitRepaired">A digit was guessed from a letter (an O for a 0): a repair is a guess, so the receipt cannot confirm itself.</param>
 /// <param name="MinPriceConfidence">The lowest confidence of a line that holds a number that enters the sum (price, quantity line with an amount, subtotal, rounding, total).</param>
+/// <param name="Payment"><c>card</c> or <c>cash</c> when a line after the total says so (<see cref="ReceiptParser.PaymentOf"/>), else null.</param>
 /// <param name="TotalTwice">A second total line has another amount that the lines between the two do not explain.</param>
 public sealed record ParsedReceipt(string? ShopName, Guid? ShopId, DateOnly? Day, TimeOnly? Time, string? ReceiptNo,
     decimal? Total, decimal? Subtotal, decimal? Rounding, decimal? Paid, IReadOnlyList<ParsedLine> Lines, IReadOnlyList<VatRow> Vat,
-    IReadOnlyList<int> Unclassified, bool DigitRepaired, float MinPriceConfidence, bool TotalTwice = false, LayoutSample? Layout = null);
+    IReadOnlyList<int> Unclassified, bool DigitRepaired, float MinPriceConfidence, bool TotalTwice = false, LayoutSample? Layout = null, string? Payment = null);
 
 /// <summary>How a shop is recognised in a header: <c>Kind</c> is <c>name</c> or <c>vat</c>, <c>ValueNorm</c> the value in <see cref="ReceiptParser.Norm"/> form.</summary>
 public sealed record ShopSign(Guid ShopId, string Kind, string ValueNorm);
@@ -92,6 +93,26 @@ public static partial class ReceiptParser
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])DE\s?[0-9]{9}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex VatId();
+
+    /// <summary>The words that name a card, as whole words ("Kundenkarte" or "Treue-Karte" name none).</summary>
+    [GeneratedRegex(@"(?<![\p{L}\p{N}-])(karte|kartenzahlung|ec|ec-karte|girocard|visa|mastercard|kreditkarte|debit)(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CardWord();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}-])(bar|barzahlung|bargeld)(?![\p{L}\p{N}-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CashWord();
+
+    /// <summary>How it was paid, from the lines after the total: <c>card</c> or <c>cash</c>; null when they say both or neither.</summary>
+    public static string? PaymentOf(IEnumerable<string> afterTotal)
+    {
+        var (card, cash) = (false, false);
+        foreach (var line in afterTotal)
+        {
+            card |= CardWord().IsMatch(line);
+            cash |= CashWord().IsMatch(line);
+        }
+        if (card == cash) return null;
+        return card ? "card" : "cash";
+    }
 
     /// <summary>The form of a name or an id that signs compare in: lower case letters and digits only.</summary>
     public static string Norm(string s)
@@ -243,7 +264,8 @@ public static partial class ReceiptParser
         return new ParsedReceipt(shopName, shopId, day, time, no, total, subtotal, rounding, paid, parsed, vat, unclassified, repaired, priceWords.Count == 0 ? 1f : priceWords.Min(), totalTwice,
             new LayoutSample(shopName, vatId, shopId, totalAt >= 0 ? FrameWord(cls[totalAt].Name) : null,
                 sides.Count > 0 && sides.All(x => x == sides[0]) ? sides[0] : null,
-                parsed.Count > 0 && parsed.All(l => l.TaxLetter is not null) ? true : null, [], [], []));
+                parsed.Count > 0 && parsed.All(l => l.TaxLetter is not null) ? true : null, [], [], []),
+            PaymentOf(after.Select(c => c.Text)));
     }
 
     /// <summary>The first word of a name as a word of the receipt's frame: in <see cref="Norm"/> form, letters only, 3 to 20 long; else null.</summary>

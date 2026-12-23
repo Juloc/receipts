@@ -229,7 +229,7 @@ The AI is asked only on the owner's account and budget. A person with whom the r
 3. Item block, from the first price line to the total line (`SUMME`, `ZU ZAHLEN`, `TOTAL`, or the profile's word): items with price and tax letter; quantity lines (`2 x 1,29`, `0,734 kg x 2,49 EUR/kg`) joined to their item (the profile says before or after); discounts; deposit (`Pfand`); deposit return (`Leergut`).
 4. Numbers through the one culture-free parser (R1).
 5. The person's `line_fixes` and `token_fixes` and the shop's profile are applied in a second pass, once the first one knows the shop.
-6. After the total: the paid amount (card or cash), the VAT table (rate, net, tax, gross), day, time, receipt number.
+6. After the total: the paid amount (card or cash), the VAT table (rate, net, tax, gross), day, time, receipt number. A line there that says Karte, EC, girocard, Visa, Mastercard, Kreditkarte or Debit makes the payment `card`, Bar `cash`; both or neither: none.
 
 **Sure** (auto-confirm) needs **all** of these; every one that fails is stored as a reason code and shown on the page:
 

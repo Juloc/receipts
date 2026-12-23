@@ -58,10 +58,10 @@ internal static class ReadStore
             update receipts set state = 'to_check', read_due = false, version = version + 1, shop_id = $4, shop_text = case when $4::uuid is null then $5 else null end,
                 shop_origin = case when $4::uuid is null and $5::text is null then null else 'parser' end, layout = $17::jsonb,
                 day = $6, time = $7, total = $8, subtotal = $9, rounding = $10, paid = $11, receipt_no = $12, reader = $13, certainty = $14, reasons = $15,
-                sort_day = coalesce($6::date, sort_day), updated_at = $16, updated_by = 'reading', updated_user = null, hand_changed = false
+                sort_day = coalesce($6::date, sort_day), updated_at = $16, updated_by = 'reading', updated_user = null, hand_changed = false, payment = $18
             where id = $1 and user_id = $2 and deleted_at is null and state = 'reading' and version = $3 returning version
             """, static r => r.GetInt32(0), ct, receipt, owner, version, p.ShopId, p.ShopName, p.Day, p.Time, p.Total, p.Subtotal, p.Rounding, p.Paid, p.ReceiptNo, rung, p.MinPriceConfidence, reasons.ToArray(), now,
-            p.Layout is null ? null : JsonSerializer.Serialize(p.Layout, JsonSerializerOptions.Web));
+            p.Layout is null ? null : JsonSerializer.Serialize(p.Layout, JsonSerializerOptions.Web), p.Payment);
         if (moved.Count != 1) return false;
         await tx.ExecAsync("delete from receipt_lines where receipt_id = $1 and user_id = $2", ct, receipt, owner);
         if (p.Lines.Count > 0)
