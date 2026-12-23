@@ -265,4 +265,20 @@ public partial class ReceiptPagesTests
         line.Parameters.Add(new NpgsqlParameter { Value = id });
         Assert.Equal("Frischmarkt Süd|Vollmilch|person", await line.ExecuteScalarAsync());
     }
+
+    [Fact]
+    public async Task The_further_facts_are_folded_and_open_when_one_of_them_is_wrong()
+    {
+        var (kit, a, _) = await StartAsync();
+        await using var cleanup = kit;
+        var id = await MakeReceipt(kit, a);
+        var page = await (await kit.Client.SendAsync(kit.Get("/r/" + id, a.Cookie))).Content.ReadAsStringAsync();
+        Assert.Contains("Weitere Angaben", page);
+        Assert.DoesNotContain("fold-card\" open", page);
+        var form = Form(await VersionOf(kit, a, id), "2,00", "2,00");
+        form["currency"] = "Euro";
+        var wrong = await Post(kit, a, "/r/" + id, form);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrong.StatusCode);
+        Assert.Contains("fold-card\" open", await wrong.Content.ReadAsStringAsync());
+    }
 }

@@ -41,6 +41,7 @@ receipt.bon = Receipt
 receipt.files = Files
 receipt.no_image = No picture yet
 receipt.no_image_text = Add photos and files with "Photo" or "File" on the list.
+receipt.more = More details
 receipt.head = Head
 receipt.shop = Shop
 receipt.day = Day

@@ -124,12 +124,20 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
             new HiddenField("change", v.AiChange?.Id.ToString("D") ?? ""), ReceiptForm.Fields(Form, v)) { Id = ReceiptForm.Id };
     }
 
+    private sealed class DayText(DateOnly day) : IComponent
+    {
+        public void Write(ref Html h) => h.ShortDate(day);
+    }
+
     private IComponent ReadOnly()
     {
         var v = _v;
-        var facts = new Facts(("receipt.shop", new Text(v.Shop)), ("receipt.total", v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")), ("receipt.created", new ReceiptForm.Who(v.Created)), ("receipt.changed_last", new ReceiptForm.Who(v.Changed)));
+        var head = new Facts(("receipt.shop", new Text(v.Shop)), ("receipt.day", v.Day is { } day ? new DayText(day) : new Text("–")),
+            ("receipt.time", new Text(v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "–")), ("receipt.total", v.Total is { } t ? new MoneyText(t, v.Currency) : new Text("–")));
+        var more = new Facts(("receipt.payment", new T(v.Payment.Length == 0 ? "receipt.payment_none" : "receipt.payment_" + v.Payment)), ("receipt.kind", new T("receipt.kind_" + v.Kind)),
+            ("receipt.currency", new Text(v.Currency)), ("receipt.created", new ReceiptForm.Who(v.Created)), ("receipt.changed_last", new ReceiptForm.Who(v.Changed)));
         var lines = v.Lines.Select(l => new ValueLine(new Text(l.Name), new MoneyText(l.Amount, v.Currency))).ToArray();
-        return new El(Tag.Div, new Card("receipt.head", facts), new Card("receipt.lines", new ValuesBox(lines))).Class("stack");
+        return new El(Tag.Div, new Card("receipt.head", head), new FoldCard("receipt.more", more), new Card("receipt.lines", new ValuesBox(lines))).Class("stack");
     }
 
     /// <summary>A receipt that is being read says so; the script refreshes the page once when the reading is done. A capture that is not finished leads back to it.</summary>
@@ -218,7 +226,7 @@ public sealed class ReceiptPage(ReadReceipt read, EnsurePagePictures pictures, S
     {
         var v = _v;
         if (v.Shop.Length > 0) page.TitleOf(v.Shop); else page.Title("receipt.untitled");
-        page.Back("/").Add(new SubLine(v));
+        page.FitBarTitle().Back("/").Add(new SubLine(v));
         if (_stale) page.Add(new El(Tag.P, new LinkButton("/r/" + v.Id.ToString("D"), "receipt.reload", ButtonKind.Outline) { IconName = Ic.Refresh }));
         page.Add(new El(Tag.Div, new Capsule("receipt.view", new NavLink("?tab=bon", "receipt.tab_bon", _tab == "bon"), new NavLink("?tab=pos", "receipt.tab_pos", _tab == "pos"))).Class("receipt-tabs"));
 

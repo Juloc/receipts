@@ -29,21 +29,25 @@ internal static class ReceiptForm
         var mark = format.Decimal;
         var shop = new FormControl("shop", "receipt.shop", state, maxLength: 200, start: v.Shop).Hints("off");
         if (focus) shop.Autofocus();
-        var parts = new List<IComponent>
-        {
+        // the head as it is looked at most: Laden, Tag, Zeit, Summe; the rest folds away, open when one of its fields is wrong
+        var head = new Card("receipt.head",
             shop,
             new FieldPair(
                 new FormControl("day", "receipt.day", state, ControlKind.Date, start: v.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
                 new FormControl("time", "receipt.time", state, ControlKind.Time, start: v.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "")),
+            new FormControl("total", "receipt.total", state, maxLength: 16, start: Number(v.Total, "0.00", mark)).Hint("receipt.total_hint"));
+        var more = new List<IComponent>
+        {
             new FieldPair(
                 new FormSelect("payment", "receipt.payment", state, [new("", "receipt.payment_none"), new("card", "receipt.payment_card"), new("cash", "receipt.payment_cash"), new("other", "receipt.payment_other")], v.Payment),
                 new FormSelect("kind", "receipt.kind", state, [new("receipt", "receipt.kind_receipt"), new("invoice", "receipt.kind_invoice"), new("order", "receipt.kind_order")], v.Kind)),
-            new FieldPair(
-                new FormControl("total", "receipt.total", state, maxLength: 16, start: Number(v.Total, "0.00", mark)).Hint("receipt.total_hint"),
-                new FormControl("currency", "receipt.currency", state, maxLength: 3, start: v.Currency)),
+            new FormControl("currency", "receipt.currency", state, maxLength: 3, start: v.Currency),
         };
-        if (!isNew) parts.Add(History(v));
-        var head = new Card("receipt.head", [.. parts]);
+        if (!isNew) more.Add(History(v));
+        var fold = new FoldCard("receipt.more", new El(Tag.Div, [.. more]).Class("stack"))
+        {
+            Open = state.Error("payment") is not null || state.Error("kind") is not null || state.Error("currency") is not null,
+        };
 
         var rows = v.Lines.Select(l => new[] { l.Name, l.Kind, Number(l.Quantity, "0.####", mark), Number(l.UnitPrice, "0.####", mark), Number(l.Amount, "0.00", mark) }).ToList();
         Span<char> sum = stackalloc char[Format.BufferSize];
@@ -51,7 +55,7 @@ internal static class ReceiptForm
         {
             SumColumn = "amount", SumText = new string(sum[..Format.Number(sum, (double)v.Sums.LineTotal, 2, format)]), SumSuffix = ReceiptWords.Sign(v.Currency),
         };
-        return new El(Tag.Div, head, new Card("receipt.lines", lines)).Class("stack");
+        return new El(Tag.Div, head, fold, new Card("receipt.lines", lines)).Class("stack");
     });
 
     public static IComponent History(ReceiptView v) => new Facts(("receipt.created", new Who(v.Created)), ("receipt.changed_last", new Who(v.Changed)));

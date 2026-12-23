@@ -42,6 +42,7 @@ receipt.files = Dateien
 receipt.no_image = Noch kein Bild
 receipt.no_image_text = Fotos und Dateien legst du mit "Foto" oder "Datei" in der Liste an.
 receipt.head = Kopf
+receipt.more = Weitere Angaben
 receipt.shop = Laden
 receipt.day = Tag
 receipt.time = Uhrzeit
